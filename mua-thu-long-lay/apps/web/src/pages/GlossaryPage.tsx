@@ -68,10 +68,6 @@ export function GlossaryPage() {
         <div>
           <span className="eyebrow">{terms ? `${terms.length} thuật ngữ` : 'Đang tải...'}</span>
           <h1>Thuật ngữ</h1>
-          <p className="hint">
-            Từ trong bảng này luôn được dịch đúng như đã ghi khi bấm dịch tự động bằng MyMemory. Chỉ thay khi khớp nguyên từ, không phân
-            biệt chữ hoa.
-          </p>
         </div>
         <button className="btn primary" onClick={() => setEditing({ ...EMPTY, translations: {} })}>
           + Thêm thuật ngữ
@@ -116,7 +112,6 @@ export function GlossaryPage() {
             maxLength={200}
             onChange={(e) => setEditing({ ...editing, note: e.target.value })}
           />
-          <p className="hint">Ngôn ngữ nào để trống thì MyMemory tự dịch từ đó như bình thường.</p>
           <div className="row">
             <button className="btn primary" type="submit">
               Lưu

@@ -1,6 +1,6 @@
 ﻿/* Tài khoản demo: admin@muathu.vn / muathu2026 */
 
-IF DB_ID(N'MuaThuLongLay') IS NULL CREATE DATABASE MuaThuLongLay;
+CREATE DATABASE MuaThuLongLay;
 GO
 USE MuaThuLongLay;
 GO
