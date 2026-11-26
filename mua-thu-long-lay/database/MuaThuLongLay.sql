@@ -1,15 +1,16 @@
-﻿IF DB_ID(N'MuaThuLongLay') IS NULL CREATE DATABASE MuaThuLongLay;
+﻿/* Tài khoản demo: admin@muathu.vn / muathu2026 */
+
+IF DB_ID(N'MuaThuLongLay') IS NULL CREATE DATABASE MuaThuLongLay;
 GO
 USE MuaThuLongLay;
 GO
 
-/* Xoá bảng cũ nếu chạy lại script (xoá bảng con trước, bảng cha sau) */
 DROP TABLE IF EXISTS glossary_translations, glossary_terms, visit_events, translations, announcements, stalls, shows, zones, languages, staff_users;
 GO
 
 /* UC01 Chọn ngôn ngữ: các ngôn ngữ khách được chọn trên web khách. */
 CREATE TABLE languages (
-  code VARCHAR(5) PRIMARY KEY, -- vi, en, zh, ko, ja, de
+  code VARCHAR(5) PRIMARY KEY,
   name NVARCHAR(50) NOT NULL,
   is_active BIT NOT NULL DEFAULT 1
 );
@@ -17,24 +18,24 @@ CREATE TABLE languages (
 /* UC02, UC03, UC11: các khu của lễ hội. Toạ độ GPS + bán kính dùng để biết khách đang ở khu nào
 và tự đọc thuyết minh; map_x..map_h là vị trí khu trên bản đồ vẽ. */
 CREATE TABLE zones (
-  id VARCHAR(10) PRIMARY KEY, -- A, B, C, D, E
+  id VARCHAR(10) PRIMARY KEY,
   kind VARCHAR(10) NOT NULL CHECK (kind IN ('food','game','craft','stage','plaza')),
   center_lat FLOAT NOT NULL, -- toạ độ GPS tâm khu
   center_lng FLOAT NOT NULL,
   radius_m INT NOT NULL CHECK (radius_m BETWEEN 10 AND 200),
-  map_x INT NOT NULL, map_y INT NOT NULL, -- hình chữ nhật của khu trên bản đồ 800 x 540
+  map_x INT NOT NULL, map_y INT NOT NULL,
   map_w INT NOT NULL, map_h INT NOT NULL,
   published BIT NOT NULL DEFAULT 1 -- 0 = đang ẩn, web khách không thấy khu này
 );
 
 /* UC04, UC05, UC12, UC15: các gian hàng. Mã gian (F1, G3...) cũng là nội dung in trong mã QR. */
 CREATE TABLE stalls (
-  id VARCHAR(10) PRIMARY KEY, -- F1, G3, T2 (mã in trên QR)
+  id VARCHAR(10) PRIMARY KEY,
   zone_id VARCHAR(10) NOT NULL REFERENCES zones(id),
   kind VARCHAR(10) NOT NULL CHECK (kind IN ('food','game','craft')),
   map_x INT NOT NULL,
   map_y INT NOT NULL,
-  suggested BIT NOT NULL DEFAULT 0, -- gian "nên ghé"
+  suggested BIT NOT NULL DEFAULT 0,
   image_url NVARCHAR(500) NULL,
   published BIT NOT NULL DEFAULT 1, -- 0 = đang ẩn, web khách không thấy gian này
   created_at DATETIME2 NOT NULL DEFAULT SYSDATETIME()
@@ -49,13 +50,11 @@ CREATE TABLE shows (
   CONSTRAINT ck_shows_time CHECK (ends_at > starts_at)
 );
 
-/* UC13 Dịch và duyệt bản dịch: một bảng dịch chung cho khu, gian và suất diễn.
-Một dòng = (loại nội dung, mã, trường, ngôn ngữ) -> chữ + trạng thái.
-Web khách chỉ đọc bản 'approved' (đã duyệt) và bản tiếng Việt gốc. */
+/* UC13 Dịch và duyệt bản dịch: một bảng dịch chung cho khu, gian và suất diễn. */
 CREATE TABLE translations (
   entity VARCHAR(10) NOT NULL CHECK (entity IN ('zone','stall','show')),
   entity_id VARCHAR(10) NOT NULL,
-  field VARCHAR(20) NOT NULL, -- name, label, description, narration, price, allergens
+  field VARCHAR(20) NOT NULL,
   lang VARCHAR(5) NOT NULL REFERENCES languages(code),
   text NVARCHAR(MAX) NOT NULL,
   status VARCHAR(10) NOT NULL DEFAULT 'draft' CHECK (status IN ('draft','approved','outdated')),
@@ -63,7 +62,7 @@ CREATE TABLE translations (
   CONSTRAINT pk_translations PRIMARY KEY (entity, entity_id, field, lang)
 );
 
-/* UC16 Thông báo khẩn: dòng mới nhất là thông báo đang dùng; active = 1 thì web khách hiện dải thông báo. */
+/* UC16 Thông báo khẩn: dòng mới nhất là thông báo đang dùng. */
 CREATE TABLE announcements (
   id INT IDENTITY(1,1) PRIMARY KEY,
   text_vi NVARCHAR(500) NOT NULL,
@@ -71,16 +70,16 @@ CREATE TABLE announcements (
   created_at DATETIME2 NOT NULL DEFAULT SYSDATETIME()
 );
 
-/* UC10 Tổng quan thống kê. Bảng bắt đầu rỗng (0 lượt), mỗi hành động của khách thêm 1 dòng */
+/* UC10 Tổng quan thống kê. */
 CREATE TABLE visit_events (
   id BIGINT IDENTITY(1,1) PRIMARY KEY,
   stall_id VARCHAR(10) NULL REFERENCES stalls(id),
   zone_id VARCHAR(10) NULL REFERENCES zones(id),
   lang VARCHAR(5) NOT NULL,
   type VARCHAR(12) NOT NULL CHECK (type IN ('visit','scan','play','zone_enter')),
-  device_id VARCHAR(64) NOT NULL, -- mã ngẫu nhiên lưu trong trình duyệt của khách
+  device_id VARCHAR(64) NOT NULL,
   created_at DATETIME2 NOT NULL DEFAULT SYSDATETIME(),
-  last_seen_at DATETIME2 NULL -- chỉ dùng cho dòng 'visit': lần cuối trang khách báo còn mở
+  last_seen_at DATETIME2 NULL
 );
 CREATE INDEX ix_visit_time ON visit_events(created_at);
 CREATE INDEX ix_visit_device ON visit_events(type, device_id, created_at);
@@ -94,8 +93,7 @@ CREATE TABLE staff_users (
   role VARCHAR(10) NOT NULL DEFAULT 'editor' CHECK (role IN ('admin','editor'))
 );
 
-/* Thuật ngữ: từ tiếng Việt luôn được dịch cố định (tên lễ hội, món đặc sản...).
-Khi dịch tự động bằng MyMemory, API thay các từ này bằng bản dịch cố định trước khi gửi đi. */
+/* Thuật ngữ: từ tiếng Việt luôn được dịch cố định (tên lễ hội, món đặc sản...). */
 CREATE TABLE glossary_terms (
   id INT IDENTITY(1,1) PRIMARY KEY,
   term_vi NVARCHAR(100) NOT NULL UNIQUE,
@@ -667,8 +665,6 @@ ON t.term_id = s.term_id AND t.lang = s.lang
 WHEN NOT MATCHED THEN INSERT (term_id, lang, text) VALUES (s.term_id, s.lang, s.text);
 GO
 
-
-/* Tài khoản demo: admin@muathu.vn / muathu2026 (mật khẩu đã băm bằng bcrypt) */
 INSERT INTO staff_users (email, password_hash, full_name, role) VALUES
   ('admin@muathu.vn', '$2b$10$RetRPZInKLI.yqY2lzctDOVbvgvcZ3Ov7BG4VblytPgLbxia2kKn.', N'Ban tổ chức', 'admin');
 
