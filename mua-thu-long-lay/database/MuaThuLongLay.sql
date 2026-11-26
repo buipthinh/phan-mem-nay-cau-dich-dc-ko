@@ -66,6 +66,7 @@ CREATE TABLE translations (
 CREATE TABLE announcements (
   id INT IDENTITY(1,1) PRIMARY KEY,
   text_vi NVARCHAR(500) NOT NULL,
+  translations NVARCHAR(MAX) NULL, -- bản dịch tự động dạng JSON: {"en": "...", "zh": "...", ...}
   active BIT NOT NULL DEFAULT 0,
   created_at DATETIME2 NOT NULL DEFAULT SYSDATETIME()
 );

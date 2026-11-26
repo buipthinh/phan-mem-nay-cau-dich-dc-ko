@@ -1,4 +1,4 @@
-import type { ContentRows } from '@mtll/shared';
+import type { ContentRows, Lang } from '@mtll/shared';
 
 const BASE = (import.meta.env.VITE_API_URL ?? '').replace(/\/$/, '');
 
@@ -8,6 +8,8 @@ export const mediaUrl = (url: string) => (url.startsWith('/api/') ? `${BASE}${ur
 export interface Announcement {
   id: number;
   text_vi: string;
+  /** Bản dịch tự động lúc ban tổ chức bấm phát, có thể thiếu một vài ngôn ngữ. */
+  translations?: Partial<Record<Exclude<Lang, 'vi'>, string>>;
   active: boolean;
 }
 
