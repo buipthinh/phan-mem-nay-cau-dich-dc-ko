@@ -1,128 +1,115 @@
-﻿/* =====================================================================
-   CSDL "Mùa thu lộng lẫy" cho SQL Server (mở bằng SSMS, bấm Execute / F5)
-   Dùng chung cho: web quản trị (ban tổ chức) và web mobile (khách quét QR)
-   Chữ tiếng Việt, Trung, Hàn, Nhật -> dùng NVARCHAR và chuỗi có chữ N phía trước.
-   ===================================================================== */
-IF DB_ID(N'MuaThuLongLay') IS NULL CREATE DATABASE MuaThuLongLay;
+﻿/* Tài khoản demo: admin@muathu.vn / muathu2026 */
+
+CREATE DATABASE MuaThuLongLay;
 GO
 USE MuaThuLongLay;
 GO
 
-/* Xoá bảng cũ nếu chạy lại script (xoá bảng con trước, bảng cha sau) */
 DROP TABLE IF EXISTS glossary_translations, glossary_terms, visit_events, translations, announcements, stalls, shows, zones, languages, staff_users;
 GO
 
 /* UC01 Chọn ngôn ngữ: các ngôn ngữ khách được chọn trên web khách. */
 CREATE TABLE languages (
-  code      VARCHAR(5)    PRIMARY KEY,          -- vi, en, zh, ko, ja, de
-  name      NVARCHAR(50)  NOT NULL,
-  is_active BIT           NOT NULL DEFAULT 1
+  code VARCHAR(5) PRIMARY KEY,
+  name NVARCHAR(50) NOT NULL,
+  is_active BIT NOT NULL DEFAULT 1
 );
 
 /* UC02, UC03, UC11: các khu của lễ hội. Toạ độ GPS + bán kính dùng để biết khách đang ở khu nào
-   và tự đọc thuyết minh; map_x..map_h là vị trí khu trên bản đồ vẽ. */
+và tự đọc thuyết minh; map_x..map_h là vị trí khu trên bản đồ vẽ. */
 CREATE TABLE zones (
-  id         VARCHAR(10)  PRIMARY KEY,           -- A, B, C, D, E
-  kind       VARCHAR(10)  NOT NULL CHECK (kind IN ('food','game','craft','stage','plaza')),
-  center_lat FLOAT        NOT NULL,              -- toạ độ GPS tâm khu
-  center_lng FLOAT        NOT NULL,
-  radius_m   INT          NOT NULL CHECK (radius_m BETWEEN 10 AND 200),
-  map_x INT NOT NULL, map_y INT NOT NULL,        -- hình chữ nhật của khu trên bản đồ 800 x 540
+  id VARCHAR(10) PRIMARY KEY,
+  kind VARCHAR(10) NOT NULL CHECK (kind IN ('food','game','craft','stage','plaza')),
+  center_lat FLOAT NOT NULL, -- toạ độ GPS tâm khu
+  center_lng FLOAT NOT NULL,
+  radius_m INT NOT NULL CHECK (radius_m BETWEEN 10 AND 200),
+  map_x INT NOT NULL, map_y INT NOT NULL,
   map_w INT NOT NULL, map_h INT NOT NULL,
-  published  BIT          NOT NULL DEFAULT 1     -- 0 = đang ẩn, web khách không thấy khu này
+  published BIT NOT NULL DEFAULT 1 -- 0 = đang ẩn, web khách không thấy khu này
 );
 
 /* UC04, UC05, UC12, UC15: các gian hàng. Mã gian (F1, G3...) cũng là nội dung in trong mã QR. */
 CREATE TABLE stalls (
-  id         VARCHAR(10)  PRIMARY KEY,           -- F1, G3, T2 (mã in trên QR)
-  zone_id    VARCHAR(10)  NOT NULL REFERENCES zones(id),
-  kind       VARCHAR(10)  NOT NULL CHECK (kind IN ('food','game','craft')),
-  map_x      INT          NOT NULL,
-  map_y      INT          NOT NULL,
-  suggested  BIT          NOT NULL DEFAULT 0,    -- gian "nên ghé"
-  image_url  NVARCHAR(500) NULL,
-  published  BIT          NOT NULL DEFAULT 1,    -- 0 = đang ẩn, web khách không thấy gian này
-  created_at DATETIME2    NOT NULL DEFAULT SYSDATETIME()
+  id VARCHAR(10) PRIMARY KEY,
+  zone_id VARCHAR(10) NOT NULL REFERENCES zones(id),
+  kind VARCHAR(10) NOT NULL CHECK (kind IN ('food','game','craft')),
+  map_x INT NOT NULL,
+  map_y INT NOT NULL,
+  suggested BIT NOT NULL DEFAULT 0,
+  image_url NVARCHAR(500) NULL,
+  published BIT NOT NULL DEFAULT 1, -- 0 = đang ẩn, web khách không thấy gian này
+  created_at DATETIME2 NOT NULL DEFAULT SYSDATETIME()
 );
 
 /* UC06, UC14: lịch diễn, lặp lại mỗi ngày lễ hội. */
 CREATE TABLE shows (
-  id        VARCHAR(10)  PRIMARY KEY,
-  slot      VARCHAR(10)  NOT NULL CHECK (slot IN ('morning','noon','afternoon','evening')),
-  starts_at TIME(0)      NOT NULL,
-  ends_at   TIME(0)      NOT NULL,
+  id VARCHAR(10) PRIMARY KEY,
+  slot VARCHAR(10) NOT NULL CHECK (slot IN ('morning','noon','afternoon','evening')),
+  starts_at TIME(0) NOT NULL,
+  ends_at TIME(0) NOT NULL,
   CONSTRAINT ck_shows_time CHECK (ends_at > starts_at)
 );
 
-/* UC13 Dịch và duyệt bản dịch: một bảng dịch chung cho khu, gian và suất diễn.
-   Một dòng = (loại nội dung, mã, trường, ngôn ngữ) -> chữ + trạng thái.
-   Web khách chỉ đọc bản 'approved' (đã duyệt) và bản tiếng Việt gốc. */
+/* UC13 Dịch và duyệt bản dịch: một bảng dịch chung cho khu, gian và suất diễn. */
 CREATE TABLE translations (
-  entity     VARCHAR(10)   NOT NULL CHECK (entity IN ('zone','stall','show')),
-  entity_id  VARCHAR(10)   NOT NULL,
-  field      VARCHAR(20)   NOT NULL,           -- name, label, description, narration, price, allergens
-  lang       VARCHAR(5)    NOT NULL REFERENCES languages(code),
-  text       NVARCHAR(MAX) NOT NULL,
-  status     VARCHAR(10)   NOT NULL DEFAULT 'draft' CHECK (status IN ('draft','approved','outdated')),
-  updated_at DATETIME2     NOT NULL DEFAULT SYSDATETIME(),
+  entity VARCHAR(10) NOT NULL CHECK (entity IN ('zone','stall','show')),
+  entity_id VARCHAR(10) NOT NULL,
+  field VARCHAR(20) NOT NULL,
+  lang VARCHAR(5) NOT NULL REFERENCES languages(code),
+  text NVARCHAR(MAX) NOT NULL,
+  status VARCHAR(10) NOT NULL DEFAULT 'draft' CHECK (status IN ('draft','approved','outdated')),
+  updated_at DATETIME2 NOT NULL DEFAULT SYSDATETIME(),
   CONSTRAINT pk_translations PRIMARY KEY (entity, entity_id, field, lang)
 );
 
-/* UC16 Thông báo khẩn: dòng mới nhất là thông báo đang dùng; active = 1 thì web khách hiện dải thông báo. */
+/* UC16 Thông báo khẩn: dòng mới nhất là thông báo đang dùng. */
 CREATE TABLE announcements (
-  id         INT IDENTITY(1,1) PRIMARY KEY,
-  text_vi    NVARCHAR(500) NOT NULL,
-  active     BIT           NOT NULL DEFAULT 0,
-  created_at DATETIME2     NOT NULL DEFAULT SYSDATETIME()
+  id INT IDENTITY(1,1) PRIMARY KEY,
+  text_vi NVARCHAR(500) NOT NULL,
+  translations NVARCHAR(MAX) NULL, -- bản dịch tự động dạng JSON: {"en": "...", "zh": "...", ...}
+  active BIT NOT NULL DEFAULT 0,
+  created_at DATETIME2 NOT NULL DEFAULT SYSDATETIME()
 );
 
-/* UC10 Tổng quan thống kê. Bảng bắt đầu rỗng (0 lượt), mỗi hành động của khách thêm 1 dòng:
-     - 'visit'      : khách mở web khách. Mỗi máy chỉ có 1 dòng 'visit' cho mỗi ngày, nên đếm số dòng
-                      'visit' theo ngày là ra số người truy cập ngày đó (ngày 1, ngày 2 của lễ hội).
-                      Trang khách báo "còn đang mở" mỗi 20 giây bằng cách cập nhật last_seen_at,
-                      nên máy nào có last_seen_at trong 60 giây gần nhất là đang truy cập.
-     - 'scan'       : khách quét QR một gian (UC04)
-     - 'play'       : khách bấm nghe thuyết minh (UC03)
-     - 'zone_enter' : khách đi vào một khu (UC02, UC03) */
+/* UC10 Tổng quan thống kê. */
 CREATE TABLE visit_events (
-  id           BIGINT IDENTITY(1,1) PRIMARY KEY,
-  stall_id     VARCHAR(10)  NULL REFERENCES stalls(id),
-  zone_id      VARCHAR(10)  NULL REFERENCES zones(id),
-  lang         VARCHAR(5)   NOT NULL,
-  type         VARCHAR(12)  NOT NULL CHECK (type IN ('visit','scan','play','zone_enter')),
-  device_id    VARCHAR(64)  NOT NULL,            -- mã ngẫu nhiên lưu trong trình duyệt của khách
-  created_at   DATETIME2    NOT NULL DEFAULT SYSDATETIME(),
-  last_seen_at DATETIME2    NULL                 -- chỉ dùng cho dòng 'visit': lần cuối trang khách báo còn mở
+  id BIGINT IDENTITY(1,1) PRIMARY KEY,
+  stall_id VARCHAR(10) NULL REFERENCES stalls(id),
+  zone_id VARCHAR(10) NULL REFERENCES zones(id),
+  lang VARCHAR(5) NOT NULL,
+  type VARCHAR(12) NOT NULL CHECK (type IN ('visit','scan','play','zone_enter')),
+  device_id VARCHAR(64) NOT NULL,
+  created_at DATETIME2 NOT NULL DEFAULT SYSDATETIME(),
+  last_seen_at DATETIME2 NULL
 );
 CREATE INDEX ix_visit_time ON visit_events(created_at);
 CREATE INDEX ix_visit_device ON visit_events(type, device_id, created_at);
 
 /* UC09 Đăng nhập: tài khoản ban tổ chức. Mật khẩu lưu dạng băm (bcrypt), KHÔNG lưu mật khẩu thật. */
 CREATE TABLE staff_users (
-  id            INT IDENTITY(1,1) PRIMARY KEY,
-  email         VARCHAR(200)  NOT NULL UNIQUE,
-  password_hash VARCHAR(200)  NOT NULL,
-  full_name     NVARCHAR(100) NOT NULL,
-  role          VARCHAR(10)   NOT NULL DEFAULT 'editor' CHECK (role IN ('admin','editor'))
+  id INT IDENTITY(1,1) PRIMARY KEY,
+  email VARCHAR(200) NOT NULL UNIQUE,
+  password_hash VARCHAR(200) NOT NULL,
+  full_name NVARCHAR(100) NOT NULL,
+  role VARCHAR(10) NOT NULL DEFAULT 'editor' CHECK (role IN ('admin','editor'))
 );
 
-/* Thuật ngữ: từ tiếng Việt luôn được dịch cố định (tên lễ hội, món đặc sản...).
-   Khi dịch tự động bằng MyMemory, API thay các từ này bằng bản dịch cố định trước khi gửi đi. */
+/* Thuật ngữ: từ tiếng Việt luôn được dịch cố định (tên lễ hội, món đặc sản...). */
 CREATE TABLE glossary_terms (
-  id         INT IDENTITY(1,1) PRIMARY KEY,
-  term_vi    NVARCHAR(100) NOT NULL UNIQUE,
-  note       NVARCHAR(200) NULL,
-  updated_at DATETIME2     NOT NULL DEFAULT SYSDATETIME()
+  id INT IDENTITY(1,1) PRIMARY KEY,
+  term_vi NVARCHAR(100) NOT NULL UNIQUE,
+  note NVARCHAR(200) NULL,
+  updated_at DATETIME2 NOT NULL DEFAULT SYSDATETIME()
 );
 CREATE TABLE glossary_translations (
-  term_id INT           NOT NULL REFERENCES glossary_terms(id) ON DELETE CASCADE,
-  lang    VARCHAR(5)    NOT NULL REFERENCES languages(code),
-  text    NVARCHAR(200) NOT NULL,
+  term_id INT NOT NULL REFERENCES glossary_terms(id) ON DELETE CASCADE,
+  lang VARCHAR(5) NOT NULL REFERENCES languages(code),
+  text NVARCHAR(200) NOT NULL,
   CONSTRAINT pk_glossary_translations PRIMARY KEY (term_id, lang)
 );
 GO
 
-/* ------------------------- Dữ liệu mẫu ------------------------- */
+/* DỮ LIỆU MẪU */
 INSERT INTO languages (code, name) VALUES
   ('vi', N'Tiếng Việt'), ('en', N'English'), ('zh', N'中文'),
   ('ko', N'한국어'), ('ja', N'日本語'), ('de', N'Deutsch');
@@ -136,23 +123,23 @@ INSERT INTO zones (id, kind, center_lat, center_lng, radius_m, map_x, map_y, map
   (N'E', N'plaza', 10.7746, 106.6927, 30, 330, 140, 140, 250);
 GO
 
-INSERT INTO stalls (id, zone_id, kind, map_x, map_y, suggested) VALUES
-  (N'F1', N'A', N'food', 85, 320, 0),
-  (N'F2', N'A', N'food', 175, 320, 0),
-  (N'F3', N'A', N'food', 265, 320, 0),
-  (N'F4', N'A', N'food', 120, 420, 0),
-  (N'F5', N'A', N'food', 230, 420, 0),
-  (N'G1', N'B', N'game', 540, 290, 0),
-  (N'G2', N'B', N'game', 625, 290, 0),
-  (N'G3', N'B', N'game', 710, 290, 0),
-  (N'G4', N'B', N'game', 540, 365, 0),
-  (N'G5', N'B', N'game', 625, 365, 0),
-  (N'G6', N'B', N'game', 710, 365, 0),
-  (N'G7', N'B', N'game', 625, 435, 0),
-  (N'T1', N'C', N'craft', 85, 110, 1),
-  (N'T2', N'C', N'craft', 175, 110, 1),
-  (N'T3', N'C', N'craft', 265, 110, 1),
-  (N'T4', N'C', N'craft', 175, 195, 1);
+INSERT INTO stalls (id, zone_id, kind, map_x, map_y, suggested, image_url) VALUES
+  (N'F1', N'A', N'food', 85, 320, 0, N'/api/images/f1.jpg'),
+  (N'F2', N'A', N'food', 175, 320, 0, N'/api/images/f2.jpg'),
+  (N'F3', N'A', N'food', 265, 320, 0, N'/api/images/f3.jpg'),
+  (N'F4', N'A', N'food', 120, 420, 0, N'/api/images/f4.jpg'),
+  (N'F5', N'A', N'food', 230, 420, 0, N'/api/images/f5.jpg'),
+  (N'G1', N'B', N'game', 540, 290, 0, N'/api/images/g1.jpg'),
+  (N'G2', N'B', N'game', 625, 290, 0, N'/api/images/g2.jpg'),
+  (N'G3', N'B', N'game', 710, 290, 0, N'/api/images/g3.jpg'),
+  (N'G4', N'B', N'game', 540, 365, 0, N'/api/images/g4.png'),
+  (N'G5', N'B', N'game', 625, 365, 0, N'/api/images/g5.jpg'),
+  (N'G6', N'B', N'game', 710, 365, 0, N'/api/images/g6.png'),
+  (N'G7', N'B', N'game', 625, 435, 0, N'/api/images/g7.jpg'),
+  (N'T1', N'C', N'craft', 85, 110, 1, N'/api/images/t1.jpg'),
+  (N'T2', N'C', N'craft', 175, 110, 1, N'/api/images/t2.jpg'),
+  (N'T3', N'C', N'craft', 265, 110, 1, N'/api/images/t3.jpg'),
+  (N'T4', N'C', N'craft', 175, 195, 1, N'/api/images/t4.jpg');
 GO
 
 INSERT INTO shows (id, slot, starts_at, ends_at) VALUES
@@ -233,7 +220,7 @@ INSERT INTO translations (entity, entity_id, field, lang, text, status) VALUES
   (N'zone', N'E', N'label', N'de', N'Platz', N'approved'),
   (N'zone', N'E', N'narration', N'vi', N'Chào mừng bạn đến lễ hội Mùa thu lộng lẫy. Đây là quảng trường trung tâm, bên trái là khu ẩm thực và xưởng trải nghiệm, bên phải là sân khấu và sân chơi. Điểm thông tin và trạm y tế nằm gần cổng chính.', N'approved'),
   (N'zone', N'E', N'narration', N'en', N'Welcome to the Splendid Autumn festival. This is the central square: food and workshops are on your left, the stage and playground on your right. The information desk and first aid point are near the main gate.', N'approved'),
-    (N'stall', N'F1', N'name', N'vi', N'Bánh trung thu thủ công', N'approved'),
+  (N'stall', N'F1', N'name', N'vi', N'Bánh trung thu thủ công', N'approved'),
   (N'stall', N'F1', N'name', N'en', N'Handmade mooncakes', N'approved'),
   (N'stall', N'F1', N'name', N'zh', N'手工月饼', N'approved'),
   (N'stall', N'F1', N'name', N'ko', N'수제 월병', N'approved'),
@@ -437,8 +424,6 @@ INSERT INTO translations (entity, entity_id, field, lang, text, status) VALUES
   (N'show', N'S4', N'description', N'en', N'Acoustic music, ending with a lantern parade around the lake.', N'approved');
 GO
 
-/* Bản dịch tiếng Trung, Hàn, Nhật, Đức cho thuyết minh khu, mô tả / giá / dị ứng của gian và mô tả suất diễn.
-   Chỉ thêm bản còn thiếu, bản đã có (kể cả bản đã sửa trên web quản trị) giữ nguyên. */
 MERGE translations AS t
 USING (VALUES
   (N'zone', N'A', N'narration', N'zh', N'欢迎来到秋香街，这是有5个摊位的美食区。千万别错过绿村的青米片，这是河内秋天的代表味道，还有现场手工制作的月饼。每个摊位都有二维码，扫码即可收听菜品介绍并查看过敏原。'),
@@ -461,9 +446,9 @@ USING (VALUES
   (N'zone', N'E', N'narration', N'ko', N'"찬란한 가을" 축제에 오신 것을 환영합니다. 이곳은 중앙 광장입니다. 왼쪽에는 먹거리와 공방이, 오른쪽에는 무대와 놀이마당이 있습니다. 안내소와 응급처치소는 정문 근처에 있습니다.'),
   (N'zone', N'E', N'narration', N'ja', N'「華やかな秋」フェスティバルへようこそ。ここは中央広場です。左手にフードエリアと工房、右手にステージと遊び場があります。案内所と救護所は正門の近くです。'),
   (N'zone', N'E', N'narration', N'de', N'Willkommen beim Festival „Prächtiger Herbst“. Dies ist der zentrale Platz: Essen und Werkstätten liegen links, Bühne und Spielplatz rechts. Infostand und Erste-Hilfe-Stelle befinden sich am Haupteingang.'),
-  (N'stall', N'F1', N'description', N'zh', N'烤月饼和冰皮月饼，莲蓉、绿豆或五仁馅，现场制作。'),
-  (N'stall', N'F1', N'description', N'ko', N'연꽃씨, 녹두, 견과류 소를 넣은 구운 월병과 찹쌀 월병을 현장에서 만듭니다.'),
-  (N'stall', N'F1', N'description', N'ja', N'蓮の実、緑豆、ナッツ入りの焼き月餅と冰皮月餅をその場で作ります。'),
+  (N'stall', N'F1', N'description', N'zh', N'本摊位的月饼按传统配方现场手工制作，分为烤月饼和冰皮月饼两种。烤月饼的饼皮用面粉、预先熬好的糖浆、食用油和少许枧水制成，刷上蛋黄后烘烤两次，呈现油亮的金棕色。冰皮月饼的饼皮用炒熟的糯米粉加糖浆和柚子花水调制，无需烘烤，口感软糯清香。馅料有三种：香甜的莲蓉、细腻的绿豆蓉，以及由腰果、瓜子、芝麻、腊肠、冬瓜糖和柠檬叶丝组成的五仁馅。每个月饼都在您面前手工包馅并用木模压制成型，您可以在一旁观看每一道工序。烤月饼放置一到两天、待饼皮回油变软后最好吃。'),
+  (N'stall', N'F1', N'description', N'ko', N'이 부스의 월병은 전통 방식 그대로 현장에서 손으로 만들며, 구운 월병과 찹쌀 월병 두 가지가 있습니다. 구운 월병의 피는 밀가루, 미리 졸여 둔 설탕 시럽, 식용유와 약간의 잿물로 만들고, 달걀노른자를 바른 뒤 두 번 구워 윤기 나는 황갈색을 냅니다. 찹쌀 월병의 피는 볶은 찹쌀가루에 시럽과 자몽꽃 물을 섞어 만들기 때문에 굽지 않아도 되며, 부드럽고 쫀득하며 향긋합니다. 소는 세 가지로, 달콤한 연꽃씨 소, 곱게 간 녹두 소, 그리고 캐슈너트, 수박씨, 참깨, 중국식 소시지, 동과 설탕절임, 가늘게 썬 라임잎을 넣은 오인 소가 있습니다. 모든 월병은 손님 눈앞에서 손으로 소를 싸고 나무틀에 눌러 모양을 내므로, 모든 과정을 직접 지켜볼 수 있습니다. 구운 월병은 하루나 이틀 정도 두어 피가 부드러워지고 기름이 배었을 때 가장 맛있습니다.'),
+  (N'stall', N'F1', N'description', N'ja', N'この屋台の月餅は伝統的なレシピでその場で手作りしており、焼き月餅と冰皮月餅の2種類があります。焼き月餅の皮は小麦粉、あらかじめ煮詰めた砂糖シロップ、食用油と少量のかん水で作り、卵黄を塗って2回焼くことで、つやのある黄金色に仕上げます。冰皮月餅の皮は炒ったもち米粉にシロップとザボンの花の水を混ぜて作るため焼く必要がなく、柔らかくもちもちとした食感でさわやかな香りがします。あんは3種類で、甘い蓮の実あん、なめらかな緑豆あん、そしてカシューナッツ、スイカの種、ごま、腸詰め、冬瓜の砂糖漬け、細切りのライムの葉を使った五仁あんです。どの月餅もお客さまの目の前で手であんを包み、木型で押して形を整えるので、すべての工程を見ることができます。焼き月餅は1日か2日置いて、皮がしっとりして油がなじんだころが一番おいしい食べごろです。'),
   (N'stall', N'F1', N'description', N'de', N'Gebackene Mondkuchen und Schneehaut-Mondkuchen mit Lotus, Mungbohnen oder Nüssen, vor Ort gemacht.'),
   (N'stall', N'F1', N'price', N'zh', N'35,000–60,000 越南盾'),
   (N'stall', N'F1', N'price', N'ko', N'35,000–60,000동'),
@@ -473,9 +458,9 @@ USING (VALUES
   (N'stall', N'F1', N'allergens', N'ko', N'달걀, 글루텐, 견과류'),
   (N'stall', N'F1', N'allergens', N'ja', N'卵、グルテン、ナッツ'),
   (N'stall', N'F1', N'allergens', N'de', N'Ei, Gluten, Nüsse'),
-  (N'stall', N'F2', N'description', N'zh', N'荷叶包的新鲜青米片、甜汤和青米糯米饭。'),
-  (N'stall', N'F2', N'description', N'ko', N'연잎에 싼 햇풋쌀 꼼, 꼼 단팥죽, 꼼 찹쌀밥.'),
-  (N'stall', N'F2', N'description', N'ja', N'蓮の葉に包んだ新鮮な青米コム、チェー、おこわ。'),
+  (N'stall', N'F2', N'description', N'zh', N'本摊位的青米片来自河内冯村，那里是每年秋天最有名的青米片产地。原料是刚灌浆、米粒尚嫩的黄花糯稻，因此青米片带有天然的绿色和独特的清香。稻谷先在铸铁锅里翻炒，再放进石臼用木杵舂打，然后反复筛簸，直到米片变得扁平、轻薄而柔韧。新鲜的青米片用荷叶包裹，既能保湿又带有淡淡荷香，您可以直接一小撮一小撮地品尝。青米甜汤用青米片、糖和葛根粉熬成，口感顺滑，最后滴入几滴柚子花水增香。青米糯米饭与绿豆蓉一起蒸制，软糯香甜，搭配香蕉或熟柿子最为美味。'),
+  (N'stall', N'F2', N'description', N'ko', N'이 부스의 꼼은 매년 가을 꼼으로 가장 유명한 하노이 봉 마을에서 가져왔습니다. 원료는 낟알이 아직 여리고 우윳빛 즙이 차 있을 때 수확한 노란 꽃 찹쌀로, 그래서 꼼은 자연스러운 초록빛과 독특한 향을 지닙니다. 벼를 무쇠 솥에 볶은 뒤 돌절구에 넣고 공이로 찧고, 여러 번 키질하기를 반복하여 납작하고 얇으며 부드러운 꼼을 만듭니다. 갓 만든 꼼은 연잎에 싸서 촉촉함을 유지하고 은은한 연꽃 향을 더하며, 한 줌씩 바로 맛볼 수 있습니다. 꼼 단죽은 꼼, 설탕, 칡가루를 넣고 부드럽게 끓인 뒤 자몽꽃 물을 몇 방울 떨어뜨려 향을 냅니다. 꼼 찹쌀밥은 곱게 으깬 녹두와 함께 쪄서 쫀득하고 고소하며, 바나나나 잘 익은 감과 곁들이면 가장 맛있습니다.'),
+  (N'stall', N'F2', N'description', N'ja', N'この屋台のコムは、毎年秋になるとコムの産地として最も有名なハノイのヴォン村から届いたものです。原料は、粒がまだ若く乳のような汁を含んでいるうちに刈り取った黄花もち米で、そのためコムは自然な緑色と独特の香りを持っています。もみを鉄鍋で炒ってから石臼に入れて杵でつき、何度もふるいにかける作業を繰り返して、平たく薄くしなやかなコムに仕上げます。できたてのコムは蓮の葉で包んで乾燥を防ぎ、ほのかな蓮の香りを移しており、ひとつまみずつそのまま味わえます。コムのチェーは、コム、砂糖、葛粉をとろりと煮て、仕上げにザボンの花の水を数滴たらして香りをつけます。コムのおこわはなめらかにつぶした緑豆と一緒に蒸したもので、もちもちと香ばしく、バナナや熟した柿と一緒に食べるのが一番です。'),
   (N'stall', N'F2', N'description', N'de', N'Frische grüne Reisflocken in Lotusblättern, süße Suppe und Klebreis.'),
   (N'stall', N'F2', N'price', N'zh', N'30,000–50,000 越南盾'),
   (N'stall', N'F2', N'price', N'ko', N'30,000–50,000동'),
@@ -485,9 +470,9 @@ USING (VALUES
   (N'stall', N'F2', N'allergens', N'ko', N'없음'),
   (N'stall', N'F2', N'allergens', N'ja', N'なし'),
   (N'stall', N'F2', N'allergens', N'de', N'keine'),
-  (N'stall', N'F3', N'description', N'zh', N'姜黄脆煎饼，内馅虾和猪肉，配山野菜食用。'),
-  (N'stall', N'F3', N'description', N'ko', N'강황을 넣은 바삭한 반쎄오에 새우와 돼지고기를 넣고 들나물과 함께 먹습니다.'),
-  (N'stall', N'F3', N'description', N'ja', N'ターメリック入りのパリパリのバインセオ。エビと豚肉入りで、野草と一緒に食べます。'),
+  (N'stall', N'F3', N'description', N'zh', N'这里的湄公河煎饼足有整个锅面那么大，饼皮薄而酥脆，色泽金黄。面糊用米浆、椰浆、姜黄粉和葱花调成，静置几个小时让面糊充分融合。馅料有新鲜虾仁、薄切五花肉、豆芽和凉薯丝，下锅前先略炒一下。等铸铁锅烧得很热，厨师抹一层油，倒入面糊并迅速转开摊薄，“滋”的一声响正是这道菜越南语名字的由来。盖上锅盖让馅料熟透，再揭盖把饼皮煎得更脆，然后对折盛盘。吃的时候用芥菜、各种山野菜叶和芒果嫩叶把煎饼卷起来，蘸上加了蒜和辣椒的酸甜鱼露。'),
+  (N'stall', N'F3', N'description', N'ko', N'이곳의 메콩식 반쎄오는 팬 전체만큼 크게 부치며, 피는 얇고 바삭하며 노릇노릇합니다. 반죽은 쌀가루, 코코넛 밀크, 강황 가루, 잘게 썬 파를 섞어 만들고, 몇 시간 동안 두어 반죽이 고르게 어우러지게 합니다. 속은 신선한 새우, 얇게 썬 삼겹살, 숙주, 채 썬 히카마로, 넣기 전에 살짝 볶아 둡니다. 무쇠 팬이 아주 뜨거워지면 요리사가 기름을 두르고 반죽을 부어 얇게 펴는데, 이때 나는 지글거리는 소리 쎄오가 바로 요리 이름의 유래입니다. 뚜껑을 덮어 속을 익힌 다음, 뚜껑을 열어 피를 더 바삭하게 굽고 반으로 접어 접시에 담습니다. 겨자잎, 여러 가지 산나물, 망고 새순으로 반쎄오를 싸서 마늘과 고추를 넣은 새콤달콤한 생선 소스에 찍어 드세요.'),
+  (N'stall', N'F3', N'description', N'ja', N'ここのメコン風バインセオはフライパンいっぱいの大きさに焼き上げ、皮は薄くパリッとして黄金色をしています。生地は米粉、ココナッツミルク、ターメリック、刻んだねぎを混ぜて作り、数時間寝かせてなじませます。具は新鮮なエビ、薄切りの豚バラ肉、もやし、細切りのヒカマで、入れる前に軽く炒めておきます。鉄のフライパンがよく熱くなったら、料理人が油をひいて生地を流し入れ、薄く広げます。このときのジュッという音、セオが料理名の由来です。ふたをして具に火を通したあと、ふたを取って皮をさらにパリッと焼き、半分に折ってお皿に盛ります。からし菜や山菜、マンゴーの若葉でバインセオを包み、にんにくと唐辛子入りの甘酸っぱい魚醤のたれにつけて召し上がってください。'),
   (N'stall', N'F3', N'description', N'de', N'Knusprige Kurkuma-Pfannkuchen mit Garnelen und Schweinefleisch, dazu wildes Grün.'),
   (N'stall', N'F3', N'price', N'zh', N'45,000–70,000 越南盾'),
   (N'stall', N'F3', N'price', N'ko', N'45,000–70,000동'),
@@ -497,9 +482,9 @@ USING (VALUES
   (N'stall', N'F3', N'allergens', N'ko', N'새우'),
   (N'stall', N'F3', N'allergens', N'ja', N'エビ'),
   (N'stall', N'F3', N'allergens', N'de', N'Garnelen'),
-  (N'stall', N'F4', N'description', N'zh', N'炭烤肉类、蔬菜和海鲜串，配辣酱。'),
-  (N'stall', N'F4', N'description', N'ko', N'숯불에 구운 고기, 채소, 해산물 꼬치와 매운 소스.'),
-  (N'stall', N'F4', N'description', N'ja', N'炭火で焼いた肉、野菜、シーフードの串焼き、チリソース添え。'),
+  (N'stall', N'F4', N'description', N'zh', N'烤串摊再现西贡夜市的氛围，炭火从下午一直烧到晚上。猪肉、牛肉和鸡肉切成适口的小块，用香茅、大蒜、蜂蜜、蚝油和酱油腌制至少两个小时。海鲜串有虾和鱿鱼，蔬菜串则有彩椒、洋葱、杏鲍菇和甜玉米，适合想吃清淡一点的客人。烤串放在炭火上烤，勤翻面并不断刷上腌汁，让肉质鲜嫩不干柴。快烤好时，厨师会刷上一层用辣椒、香茅和炸蒜自制的沙爹酱，增添香辣风味。您可以单点烤串或选择套餐，搭配黄瓜、香草和青柠辣椒盐一起享用。'),
+  (N'stall', N'F4', N'description', N'ko', N'꼬치 부스는 오후부터 저녁까지 숯불이 타오르는 사이공 야시장의 분위기를 그대로 재현합니다. 돼지고기, 소고기, 닭고기를 먹기 좋은 크기로 썰어 레몬그라스, 마늘, 꿀, 굴소스, 간장에 최소 두 시간 재워 둡니다. 해산물 꼬치에는 새우와 오징어가, 채소 꼬치에는 파프리카, 양파, 새송이버섯, 단옥수수가 들어가 가볍게 즐기고 싶은 분께 좋습니다. 꼬치는 숯불 위에서 자주 뒤집으며 양념을 덧발라 고기가 마르지 않고 부드럽게 굽습니다. 거의 다 익을 무렵 요리사가 고추, 레몬그라스, 튀긴 마늘로 직접 만든 사테 소스를 발라 맵고 향긋한 맛을 더합니다. 꼬치를 하나씩 고르거나 세트로 주문할 수 있으며, 오이, 허브, 라임 고추 소금을 곁들여 드립니다.'),
+  (N'stall', N'F4', N'description', N'ja', N'串焼きの屋台では、午後から夜まで炭火が赤々と燃えるサイゴンの夜市の雰囲気を再現しています。豚肉、牛肉、鶏肉は食べやすい大きさに切り、レモングラス、にんにく、はちみつ、オイスターソース、しょうゆに最低2時間漬け込みます。シーフードの串にはエビとイカ、野菜の串にはパプリカ、玉ねぎ、エリンギ、スイートコーンを使っており、軽めに食べたい方にぴったりです。串は炭火の上でこまめに返しながら漬けだれを塗り重ね、肉がぱさつかずやわらかく焼き上がるようにします。焼き上がる直前に、唐辛子、レモングラス、揚げにんにくで作った自家製サテソースを塗り、ピリッと香ばしい風味を加えます。串は1本ずつ選ぶこともセットで頼むこともでき、きゅうり、ハーブ、ライム入りの唐辛子塩を添えてお出しします。'),
   (N'stall', N'F4', N'description', N'de', N'Über Holzkohle gegrillte Spieße mit Fleisch, Gemüse und Meeresfrüchten, dazu Chilisoße.'),
   (N'stall', N'F4', N'price', N'zh', N'25,000–60,000 越南盾'),
   (N'stall', N'F4', N'price', N'ko', N'25,000–60,000동'),
@@ -509,9 +494,9 @@ USING (VALUES
   (N'stall', N'F4', N'allergens', N'ko', N'대두, 해산물'),
   (N'stall', N'F4', N'allergens', N'ja', N'大豆、魚介類'),
   (N'stall', N'F4', N'allergens', N'de', N'Soja, Meeresfrüchte'),
-  (N'stall', N'F5', N'description', N'zh', N'莲花茶、鸡蛋咖啡和热玉米牛奶。'),
-  (N'stall', N'F5', N'description', N'ko', N'연꽃차, 에그 커피, 따뜻한 옥수수 우유.'),
-  (N'stall', N'F5', N'description', N'ja', N'蓮茶、エッグコーヒー、温かいコーンミルク。'),
+  (N'stall', N'F5', N'description', N'zh', N'枫叶茶吧供应三款具有河内秋天特色的暖饮。莲花茶用太原绿茶与河内西湖莲花的花蕊一同窨制，茶汤清澈碧绿，香气淡雅。鸡蛋咖啡是把蛋黄与糖和炼乳一起打发成细腻的奶油，再浇在浓郁的越南滴漏咖啡上。杯子放在热水碗里保温，饮用前请轻轻搅拌，让奶油与咖啡融为一体。热玉米奶用新鲜糯玉米打碎过滤，再加入鲜牛奶和少许糖熬煮，香浓甘甜。所有饮品都在您点单后逐杯现做，如需少糖可以告诉店员。'),
+  (N'stall', N'F5', N'description', N'ko', N'단풍잎 찻집은 하노이 가을을 대표하는 따뜻한 음료 세 가지를 판매합니다. 연꽃차는 타이응우옌 녹차에 하노이 서호 연꽃의 꽃술을 넣어 향을 입힌 것으로, 찻물이 맑은 초록빛이고 향이 은은합니다. 에그 커피는 달걀노른자에 설탕과 연유를 넣고 거품을 내 부드러운 크림을 만든 뒤, 진한 베트남식 핀 커피 위에 부어 만듭니다. 잔은 뜨거운 물이 담긴 그릇에 놓여 따뜻하게 유지되니, 마시기 전에 크림과 커피가 섞이도록 살살 저어 주세요. 따뜻한 옥수수 우유는 신선한 찰옥수수를 갈아 거른 뒤 생우유와 약간의 설탕을 넣고 끓여 고소하고 달콤합니다. 모든 음료는 주문 즉시 한 잔씩 만들며, 원하시면 당도를 낮춰 드립니다.'),
+  (N'stall', N'F5', N'description', N'ja', N'もみじティーバーでは、ハノイの秋を代表する温かい飲み物を3種類ご用意しています。蓮茶はタイグエン産の緑茶にハノイ西湖の蓮の花のおしべで香りを移したもので、お茶は澄んだ緑色でやさしい香りがします。エッグコーヒーは、卵黄に砂糖と練乳を加えて泡立てたなめらかなクリームを、濃いベトナム式のドリップコーヒーの上に注いで作ります。カップはお湯を張った器に入れて温かさを保っているので、飲む前にクリームとコーヒーが混ざるよう軽くかき混ぜてください。ホットコーンミルクは、新鮮なもちとうもろこしをすりつぶしてこし、牛乳と少しの砂糖を加えて煮た、まろやかで甘い飲み物です。どの飲み物もご注文を受けてから1杯ずつ作り、ご希望があれば甘さ控えめにもできます。'),
   (N'stall', N'F5', N'description', N'de', N'Lotustee, Eierkaffee und heiße Maismilch.'),
   (N'stall', N'F5', N'price', N'zh', N'25,000–45,000 越南盾'),
   (N'stall', N'F5', N'price', N'ko', N'25,000–45,000동'),
@@ -521,77 +506,77 @@ USING (VALUES
   (N'stall', N'F5', N'allergens', N'ko', N'달걀, 우유'),
   (N'stall', N'F5', N'allergens', N'ja', N'卵、乳'),
   (N'stall', N'F5', N'allergens', N'de', N'Ei, Milch'),
-  (N'stall', N'G1', N'description', N'zh', N'把圈套中瓶颈即可赢得奖品。'),
-  (N'stall', N'G1', N'description', N'ko', N'병목에 고리를 걸면 상품을 받습니다.'),
-  (N'stall', N'G1', N'description', N'ja', N'瓶の首に輪を入れると景品がもらえます。'),
+  (N'stall', N'G1', N'description', N'zh', N'套圈是集市上常见的技巧游戏，从小朋友到大人都能玩。每次20,000越南盾，可获得5个藤圈，站在距离瓶子约2米的线后投掷。每次投一个圈，圈必须完全套进瓶颈并稳稳落在瓶身上才算成功。前排的瓶子可赢糖果、钥匙扣等小奖品，后排或系黄色蝴蝶结的瓶子奖品更大。小窍门是把圈平拿，轻轻抛出并转动手腕，让圈平稳飞行不翻转。8岁以下的儿童可以站在更近的线后，玩起来更容易。'),
+  (N'stall', N'G1', N'description', N'ko', N'고리 던지기는 축제 장터에서 흔히 볼 수 있는 손재주 놀이로, 어린이부터 어른까지 누구나 즐길 수 있습니다. 1회 20,000동에 등나무 고리 5개를 받고, 병들이 놓인 줄에서 약 2미터 떨어진 선 뒤에 서서 던집니다. 고리를 하나씩 던지며, 고리가 병목을 완전히 통과해 병 몸통에 걸려 있어야 성공으로 인정됩니다. 앞줄 병에서는 사탕이나 열쇠고리 같은 작은 상품을, 뒷줄 병이나 노란 리본을 맨 병에서는 더 큰 상품을 받습니다. 고리를 수평으로 잡고 가볍게 던지면서 손목을 살짝 돌려 주면 고리가 뒤집히지 않고 똑바로 날아갑니다. 8세 미만 어린이는 더 가까운 선에서 던질 수 있어 쉽게 즐길 수 있습니다.'),
+  (N'stall', N'G1', N'description', N'ja', N'輪投げはお祭りの縁日でおなじみの腕だめしゲームで、子どもから大人まで誰でも楽しめます。1回20,000ドンで籐の輪を5本受け取り、瓶の列から約2メートル離れた線の後ろに立って投げます。輪は1本ずつ投げ、瓶の首を完全に通って瓶の胴にかかった場合だけ成功となります。手前の列の瓶ではあめやキーホルダーなどの小さな景品が、奥の列の瓶や黄色いリボンを結んだ瓶ではもっと大きな景品がもらえます。輪を水平に持ち、軽く投げながら手首を少しひねると、輪がひっくり返らずまっすぐ飛びます。8歳未満のお子さまはもっと近い線から投げられるので、より簡単に遊べます。'),
   (N'stall', N'G1', N'description', N'de', N'Wirf einen Ring über einen Flaschenhals und gewinne einen Preis.'),
   (N'stall', N'G1', N'price', N'zh', N'20,000 越南盾 / 5 个圈'),
   (N'stall', N'G1', N'price', N'ko', N'20,000동 / 고리 5개'),
   (N'stall', N'G1', N'price', N'ja', N'20,000ドン / 輪5本'),
   (N'stall', N'G1', N'price', N'de', N'20.000 VND / 5 Ringe'),
-  (N'stall', N'G2', N'description', N'zh', N'蒙上眼睛，听着大家的喊声去敲陶罐。'),
-  (N'stall', N'G2', N'description', N'ko', N'눈을 가리고 응원 소리를 따라가 항아리를 깨뜨립니다.'),
-  (N'stall', N'G2', N'description', N'ja', N'目隠しをして、みんなの声を頼りに素焼きの壺を割ります。'),
+  (N'stall', N'G2', N'description', N'zh', N'蒙眼砸陶罐是春季乡村庙会上常见的民间游戏，围观的人越多越热闹。一个小陶罐用绳子吊在与肩同高的位置，里面装着糖果或小玩具等惊喜。每次15,000越南盾，玩家用围巾蒙上眼睛，原地转三圈，然后拿着竹棍走向陶罐。朋友们在外面喊“往左”“往右”“往前”来指路，有时还会故意指错方向，让游戏更好玩。每人只能挥棍三次，砸破陶罐就能拿走里面的奖品。为了安全，观众必须站在围绳外，只有玩家可以进入砸罐区。'),
+  (N'stall', N'G2', N'description', N'ko', N'눈 가리고 항아리 깨기는 봄철 마을 축제에서 흔히 하는 민속놀이로, 응원하는 사람이 많을수록 더욱 신이 납니다. 작은 흙 항아리를 어깨 높이로 줄에 매달아 두고, 그 안에는 사탕이나 작은 장난감 같은 깜짝 선물이 들어 있습니다. 1회 15,000동이며, 참가자는 수건으로 눈을 가리고 제자리에서 세 바퀴 돈 다음 대나무 막대를 들고 항아리 쪽으로 걸어갑니다. 바깥에 있는 친구들이 왼쪽, 오른쪽, 앞으로 하고 외치며 길을 알려 주는데, 가끔은 일부러 틀린 방향을 알려 주어 더 재미있습니다. 한 사람당 막대를 세 번만 휘두를 수 있고, 항아리를 깨면 안에 든 선물을 가져갑니다. 안전을 위해 구경하는 사람은 줄 밖에 서 있어야 하며, 참가자만 항아리 깨기 구역에 들어갈 수 있습니다.'),
+  (N'stall', N'G2', N'description', N'ja', N'目隠しつぼ割りは春の村祭りでよく見られる昔ながらの遊びで、応援する人が多いほど盛り上がります。小さな素焼きのつぼが肩の高さにひもでつるしてあり、中にはあめや小さなおもちゃなどのサプライズが入っています。1回15,000ドンで、参加者は手ぬぐいで目隠しをしてその場で3回まわり、竹の棒を持ってつぼのほうへ歩いていきます。外にいる友だちが「左」「右」「前」と声をかけて道案内しますが、ときにはわざと違う方向を教えてさらに盛り上げます。棒を振れるのは1人3回までで、つぼを割ったら中の景品をもらえます。安全のため、見物する人はロープの外に立ち、参加者だけがつぼ割りの場所に入れます。'),
   (N'stall', N'G2', N'description', N'de', N'Mit verbundenen Augen den Zurufen folgen und den Tontopf zerschlagen.'),
   (N'stall', N'G2', N'price', N'zh', N'15,000 越南盾 / 次'),
   (N'stall', N'G2', N'price', N'ko', N'15,000동 / 1회'),
   (N'stall', N'G2', N'price', N'ja', N'15,000ドン / 1回'),
   (N'stall', N'G2', N'price', N'de', N'15.000 VND / Runde'),
-  (N'stall', N'G3', N'description', N'zh', N'每队5人，每个整点开赛。'),
-  (N'stall', N'G3', N'description', N'ko', N'5명이 한 팀이며 매시 정각에 경기가 열립니다.'),
-  (N'stall', N'G3', N'description', N'ja', N'5人1チームで、毎正時に試合があります。'),
+  (N'stall', N'G3', N'description', N'zh', N'拔河是展现力量与团结精神的民间团体游戏，已被联合国教科文组织列入非物质文化遗产名录。每队5人，您可以和朋友一起参加，也可以在摊位单独报名，由工作人员帮您组队，完全免费。比赛在每个整点开始，请提前约10分钟报名。两队分站中线两侧，绳子正中系着一条红布，裁判吹哨后，哪一队先把红布拉过本方一侧的线就赢得这一局。每场比赛三局两胜，获胜队伍将获得主办方的奖品。取胜的诀窍是压低身体、向后倾、双脚站稳，全队跟着同一个口号节奏一起发力。'),
+  (N'stall', N'G3', N'description', N'ko', N'줄다리기는 힘과 단결을 보여 주는 민속 단체 놀이로, 유네스코 인류무형문화유산으로 등재되어 있습니다. 한 팀은 5명이며, 친구들과 함께 오거나 부스에서 혼자 신청하면 팀을 짜 드리고, 참가비는 무료입니다. 경기는 매시 정각에 시작하니 약 10분 전에 미리 신청해 주세요. 두 팀이 가운데 선 양쪽에 서고 줄 한가운데에 빨간 천을 묶어 두는데, 심판이 호루라기를 불면 빨간 천을 먼저 자기 쪽 선 너머로 끌어온 팀이 그 판을 이깁니다. 한 경기는 세 판으로, 먼저 두 판을 이긴 팀이 최종 승리하고 주최 측의 상품을 받습니다. 이기는 요령은 몸을 낮추고 뒤로 기대며 발을 단단히 딛고, 팀 전체가 같은 구호에 맞춰 힘을 모으는 것입니다.'),
+  (N'stall', N'G3', N'description', N'ja', N'綱引きは力と団結を示す昔ながらの団体競技で、ユネスコの無形文化遺産にも登録されています。1チームは5人で、友だちと一緒に参加することも、屋台で1人で申し込んでチームを組んでもらうこともでき、参加は無料です。試合は毎正時に始まるので、約10分前までにお申し込みください。2チームが中央の線をはさんで向かい合い、綱の真ん中には赤い布が結んであります。審判が笛を吹いたら、赤い布を先に自分たちの側の線まで引き込んだチームがその回の勝ちです。1試合は3回勝負で、先に2回勝ったチームが勝利となり、主催者から景品が贈られます。勝つコツは、腰を低くして後ろに体重をかけ、足をしっかり踏ん張り、チーム全員で同じ掛け声に合わせて引くことです。'),
   (N'stall', N'G3', N'description', N'de', N'Teams zu je 5 Personen, Spiele zu jeder vollen Stunde.'),
-  (N'stall', N'G4', N'description', N'zh', N'20米袋鼠跳比赛，每轮4人。'),
-  (N'stall', N'G4', N'description', N'ko', N'20m 자루 뛰기 경주, 한 판에 4명.'),
-  (N'stall', N'G4', N'description', N'ja', N'20メートルの袋跳び競走、1回4人です。'),
+  (N'stall', N'G4', N'description', N'zh', N'袋鼠跳是一项热闹有趣的运动游戏，陪伴了好几代越南人的童年。每轮4人同时在20米长的跑道上比赛，所有年龄段都可以免费参加。把双脚伸进袋子，将袋口拉到腰部，用双手紧紧抓住。听到口令后，双脚并拢向前跳，不能跑步，也不能走出袋子。如果摔倒了，只要站起来从摔倒的地方继续跳，最先碰到终点线的人获胜并得到奖品。建议穿平底鞋，跳小而均匀的步子，更容易保持平衡。'),
+  (N'stall', N'G4', N'description', N'ko', N'자루 달리기는 여러 세대에 걸쳐 베트남 사람들의 어린 시절을 함께한 신나는 운동 놀이입니다. 한 번에 4명이 20미터 경주로에서 함께 겨루며, 모든 연령대가 무료로 참가할 수 있습니다. 두 발을 자루에 넣고 자루 입구를 허리까지 끌어올린 뒤 두 손으로 꼭 잡습니다. 신호가 울리면 두 발을 모아 앞으로 뛰어야 하며, 달리거나 자루 밖으로 발을 내디디면 안 됩니다. 넘어지면 일어나서 넘어진 자리에서 다시 뛰면 되고, 결승선에 가장 먼저 닿은 사람이 이겨 상품을 받습니다. 바닥이 평평한 신발을 신고, 짧고 일정하게 뛰면 균형을 잡기가 더 쉽습니다.'),
+  (N'stall', N'G4', N'description', N'ja', N'袋跳びは、何世代ものベトナム人の子ども時代を彩ってきた楽しい運動遊びです。1回に4人が20メートルのコースで競争し、どの年齢の方も無料で参加できます。両足を袋に入れ、袋の口を腰まで引き上げて両手でしっかり持ちます。合図が鳴ったら両足をそろえて前へ跳び、走ったり袋から足を出したりしてはいけません。転んでも立ち上がってその場所から跳び直せばよく、最初にゴールラインに着いた人が勝ちで景品をもらえます。底が平らな靴をはき、小さく一定のリズムで跳ぶとバランスがとりやすくなります。'),
   (N'stall', N'G4', N'description', N'de', N'Ein 20-m-Sackhüpfen, 4 Spieler pro Runde.'),
-  (N'stall', N'G5', N'description', N'zh', N'一种民间策略游戏，有人讲解规则。'),
-  (N'stall', N'G5', N'description', N'ko', N'규칙을 알려 주는 안내원이 있는 민속 전략 놀이입니다.'),
-  (N'stall', N'G5', N'description', N'ja', N'ルールを説明する係がいる、伝統的な戦略ゲームです。'),
+  (N'stall', N'G5', N'description', N'zh', N'吃官棋是两人对弈的越南民间策略游戏，能锻炼计算和预判能力。棋盘两边共有10个民格，每格放5颗小石子，两端各有一个半圆形的官格，各放一颗大官子。轮到您时，选一个自己这边的民格，拿起所有石子，按您选择的方向每格放一颗。手中石子放完后，如果下一格还有石子，就拿起来继续放；如果下一格是空的而再下一格有石子，就可以吃掉那一格的全部石子。当两个官格都被吃掉时游戏结束，石子多者获胜，每颗官子算作10颗民子。本摊位免费，随时有工作人员向新手讲解规则，每局大约15到20分钟。'),
+  (N'stall', N'G5', N'description', N'ko', N'오안꽌은 두 사람이 하는 베트남 민속 전략 놀이로, 계산력과 수를 내다보는 능력을 길러 줍니다. 놀이판에는 양쪽에 나뉜 백성 칸 10개가 있고 칸마다 작은 돌 5개가 놓이며, 양 끝에는 반달 모양의 관 칸 2개가 있어 각각 큰 관 돌 하나가 놓입니다. 자기 차례가 되면 자기 쪽 백성 칸 하나를 골라 돌을 모두 집어, 원하는 방향으로 한 칸에 하나씩 차례로 놓습니다. 돌을 다 놓았을 때 다음 칸에 돌이 있으면 그 돌을 집어 계속 놓고, 다음 칸이 비어 있고 그다음 칸에 돌이 있으면 그 칸의 돌을 모두 가져옵니다. 두 관 칸이 모두 비워지면 게임이 끝나고 돌이 더 많은 사람이 이기며, 관 돌 하나는 작은 돌 10개로 계산합니다. 이 부스는 무료이며 처음 하는 분께 규칙을 알려 주는 안내원이 늘 있고, 한 판은 약 15분에서 20분 걸립니다.'),
+  (N'stall', N'G5', N'description', N'ja', N'オアンクアンは2人で遊ぶベトナムの伝統的な戦略ゲームで、計算力と先を読む力をきたえます。盤には両側に分かれた民のマスが10個あり、各マスに小石が5個ずつ置かれ、両端には半月形の官のマスが2つあって、それぞれ大きな官の石が1個置かれます。自分の番が来たら、自分側の民のマスを1つ選んで石を全部取り、好きな方向に1マスに1個ずつ順に置いていきます。石を置き終えたとき、次のマスに石があればそれを取って続けて置き、次のマスが空でその次のマスに石があれば、そのマスの石を全部取ることができます。2つの官のマスがどちらも取られたらゲームは終わり、石が多いほうの勝ちで、官の石1個は民の石10個として数えます。この屋台は無料で、初めての方にルールを説明する係がいつもいて、1回のゲームは15分から20分ほどです。'),
   (N'stall', N'G5', N'description', N'de', N'Ein traditionelles Strategiespiel, jemand erklärt die Regeln.'),
-  (N'stall', N'G6', N'description', N'zh', N'用球击倒易拉罐塔即可获奖。'),
-  (N'stall', N'G6', N'description', N'ko', N'공으로 캔 탑을 쓰러뜨리면 상품을 받습니다.'),
-  (N'stall', N'G6', N'description', N'ja', N'ボールで缶のタワーを倒すと景品がもらえます。'),
+  (N'stall', N'G6', N'description', N'zh', N'掷罐赢奖考验准度和臂力，深受年轻人喜爱。每次20,000越南盾，可获得3个布球，站在距离桌子约3米的线后投掷。桌上用10个空罐叠成金字塔，最下层4个，往上依次是3个、2个，顶上1个。必须把所有罐子都打落到桌下，倒下但仍留在桌面上的罐子不算。只用一个球就把整座塔打落可赢大奖，用两个或三个球则赢小奖。窍门是用力瞄准最下层的中间，底座一垮，整座塔就会跟着倒下。'),
+  (N'stall', N'G6', N'description', N'ko', N'캔 쓰러뜨리기는 정확성과 팔 힘을 겨루는 놀이로, 젊은 층에게 특히 인기가 많습니다. 1회 20,000동에 천으로 만든 공 3개를 받고, 테이블에서 약 3미터 떨어진 선 뒤에 서서 던집니다. 테이블 위에는 빈 캔 10개가 피라미드 모양으로 쌓여 있는데, 맨 아래 줄에 4개, 그 위로 3개, 2개, 맨 위에 1개가 있습니다. 모든 캔을 테이블 아래로 떨어뜨려야 하며, 쓰러졌더라도 테이블 위에 남아 있는 캔은 인정되지 않습니다. 공 하나로 탑을 모두 떨어뜨리면 큰 상품을, 공 두세 개를 쓰면 작은 상품을 받습니다. 요령은 맨 아래 줄 가운데를 세게 맞히는 것으로, 받침이 무너지면 탑 전체가 함께 쓰러집니다.'),
+  (N'stall', N'G6', N'description', N'ja', N'缶倒しゲームは正確さと腕の力を試す遊びで、若い人たちにとても人気があります。1回20,000ドンで布のボールを3個受け取り、テーブルから約3メートル離れた線の後ろに立って投げます。テーブルの上には空き缶10個がピラミッド形に積んであり、一番下の段が4個、その上に3個、2個、てっぺんに1個です。すべての缶をテーブルの下に落とす必要があり、倒れてもテーブルの上に残っている缶は数えません。ボール1個でピラミッドを全部落とせば大きな景品、2個か3個使った場合は小さな景品がもらえます。コツは一番下の段の真ん中を強くねらうことで、土台がくずれればピラミッド全体が倒れます。'),
   (N'stall', N'G6', N'description', N'de', N'Wirf den Dosenturm mit einem Ball um und gewinne.'),
   (N'stall', N'G6', N'price', N'zh', N'20,000 越南盾 / 3 个球'),
   (N'stall', N'G6', N'price', N'ko', N'20,000동 / 공 3개'),
   (N'stall', N'G6', N'price', N'ja', N'20,000ドン / ボール3個'),
   (N'stall', N'G6', N'price', N'de', N'20.000 VND / 3 Bälle'),
-  (N'stall', N'G7', N'description', N'zh', N'为10岁以下儿童准备的玩具钓鱼池。'),
-  (N'stall', N'G7', N'description', N'ko', N'10세 미만 어린이를 위한 장난감 낚시터입니다.'),
-  (N'stall', N'G7', N'description', N'ja', N'10歳未満のお子さま向けのおもちゃの釣り堀です。'),
+  (N'stall', N'G7', N'description', N'zh', N'迷你钓鱼是专为10岁以下儿童设置的游戏角，位于金月游乐场的最里面。鱼池是一个只有约20厘米深的浅水池，里面放着许多嘴上装有磁铁的彩色塑料鱼。每次25,000越南盾可玩10分钟，每个孩子会拿到一根线头带磁铁的小钓竿和一个装鱼的小桶。让磁铁碰到鱼嘴，鱼被吸住后轻轻提起来放进桶里。时间到后，工作人员会计算分数，普通鱼1分，金色鱼3分，每个孩子都能按分数领到奖品。家长可以站在池边帮忙，旁边备有座椅和擦手巾。'),
+  (N'stall', N'G7', N'description', N'ko', N'미니 낚시는 10세 미만 어린이만을 위한 놀이 공간으로, 황금달 놀이마당 가장 안쪽에 있습니다. 낚시터는 깊이가 약 20센티미터밖에 안 되는 얕은 수조이며, 입에 자석이 달린 알록달록한 플라스틱 물고기가 많이 들어 있습니다. 1회 25,000동에 10분 동안 놀 수 있고, 아이마다 줄 끝에 자석이 달린 작은 낚싯대와 물고기를 담을 양동이를 받습니다. 자석이 물고기 입에 닿도록 줄을 내리고, 물고기가 붙으면 살짝 들어 올려 양동이에 넣습니다. 시간이 끝나면 직원이 점수를 세는데, 보통 물고기는 1점, 황금 물고기는 3점이며 모든 아이가 점수에 맞는 선물을 받습니다. 보호자는 수조 옆에서 아이를 도와줄 수 있고, 근처에 의자와 손수건이 준비되어 있습니다.'),
+  (N'stall', N'G7', N'description', N'ja', N'ミニ釣りは10歳未満のお子さま専用の遊びコーナーで、金色の月の遊び場の一番奥にあります。釣り堀は深さ約20センチの浅い水槽で、口に磁石がついたカラフルなプラスチックの魚がたくさん泳いでいます。1回25,000ドンで10分間遊べ、お子さまには糸の先に磁石がついた小さな釣りざおと、魚を入れるバケツが渡されます。磁石が魚の口に触れるように糸を下ろし、魚がくっついたらそっと引き上げてバケツに入れます。時間になるとスタッフが点数を数え、ふつうの魚は1点、金色の魚は3点で、どのお子さまも点数に合わせた景品がもらえます。保護者の方は水槽のそばでお子さまを手伝うことができ、近くにはいすと手ふきタオルも用意しています。'),
   (N'stall', N'G7', N'description', N'de', N'Ein Spielzeug-Angelteich für Kinder unter 10 Jahren.'),
   (N'stall', N'G7', N'price', N'zh', N'25,000 越南盾 / 10 分钟'),
   (N'stall', N'G7', N'price', N'ko', N'25,000동 / 10분'),
   (N'stall', N'G7', N'price', N'ja', N'25,000ドン / 10分'),
   (N'stall', N'G7', N'price', N'de', N'25.000 VND / 10 Min.'),
-  (N'stall', N'T1', N'description', N'zh', N'30分钟亲手做一盏纸灯笼并带回家。'),
-  (N'stall', N'T1', N'description', N'ko', N'30분 동안 종이 등불을 만들어 가져갈 수 있습니다.'),
-  (N'stall', N'T1', N'description', N'ja', N'30分で紙の提灯を作って持ち帰れます。'),
+  (N'stall', N'T1', N'description', N'zh', N'在灯笼制作坊，您可以花约30分钟亲手做一盏灯笼，带回家留作纪念。每人会领到一套材料，包括削好的竹篾、软铁丝、彩色玻璃纸、胶水和一个小LED灯。首先，把竹篾弯成五角星灯或圆灯笼的骨架，用铁丝固定每个接口。接着，在骨架上刷胶，把每一面都糊上玻璃纸，再剪掉多余的部分。然后加上纸流苏和花纹作装饰，在底部装上LED灯和竹制提柄。手艺人会一步步指导，新手也能完成，小朋友最好由大人陪同，以便在弯骨架时帮忙。'),
+  (N'stall', N'T1', N'description', N'ko', N'등불 만들기 공방에서는 약 30분 동안 직접 등불을 하나 만들어 기념으로 가져갈 수 있습니다. 한 사람당 미리 다듬어 둔 대나무 살, 부드러운 철사, 여러 색의 셀로판지, 풀, 작은 LED 전구가 든 재료 세트를 받습니다. 먼저 대나무 살을 구부려 오각별 등이나 둥근 등 모양의 뼈대를 만들고, 이음새마다 철사로 고정합니다. 다음으로 뼈대에 풀을 바르고 각 면에 셀로판지를 빈틈없이 붙인 뒤 남는 부분을 잘라 냅니다. 그다음 종이 술과 무늬로 꾸미고, 아래쪽에 LED 전구와 대나무 손잡이를 답니다. 장인이 한 단계씩 알려 주어 처음 하는 분도 만들 수 있으며, 어린이는 뼈대를 구부릴 때 도움을 받을 수 있도록 보호자와 함께 오는 것이 좋습니다.'),
+  (N'stall', N'T1', N'description', N'ja', N'提灯づくり工房では、約30分で自分だけの提灯を1つ作り、記念に持ち帰ることができます。1人ずつに、あらかじめ削った竹ひご、やわらかい針金、色とりどりのセロハン、のり、小さなLEDライトが入った材料セットをお渡しします。まず、竹ひごを曲げて五角星の灯籠か丸い提灯の骨組みを作り、つなぎ目を針金で固定します。次に、骨組みにのりを塗って各面にセロハンをすき間なく貼り、はみ出した部分を切り取ります。それから紙のふさや模様で飾りつけ、下の部分にLEDライトと竹の持ち手を取りつけます。職人が一つ一つの工程を教えるので初めての方でも作れますが、小さなお子さまは骨組みを曲げるときに手伝えるよう、大人と一緒に来るのがおすすめです。'),
   (N'stall', N'T1', N'description', N'de', N'In 30 Minuten eine Papierlaterne basteln und mit nach Hause nehmen.'),
   (N'stall', N'T1', N'price', N'zh', N'50,000 越南盾 / 人'),
   (N'stall', N'T1', N'price', N'ko', N'50,000동 / 1인'),
   (N'stall', N'T1', N'price', N'ja', N'50,000ドン / 1人'),
   (N'stall', N'T1', N'price', N'de', N'50.000 VND / Person'),
-  (N'stall', N'T2', N'description', N'zh', N'用木版和天然颜料印制民间画。'),
-  (N'stall', N'T2', N'description', N'ko', N'나무판과 천연 물감으로 민화를 찍습니다.'),
-  (N'stall', N'T2', N'description', N'ja', N'木版と天然の絵の具で民画を刷ります。'),
+  (N'stall', N'T2', N'description', N'zh', N'东湖画是北宁省东湖村著名的民间木版画，常见的题材有《老鼠娶亲》《群猪图》和《母鸡图》等。画纸是越南传统的“蚌纸”，用dó树皮制成，表面刷了一层磨细的扇贝壳粉，因此闪闪发亮。所有颜色都取自天然材料：黑色来自竹叶炭，红色来自赭石，黄色来自槐花，蓝色来自蓝靛叶。每种颜色都有一块单独的雕版，您先把颜料刷在版上，铺上画纸，再用丝瓜络均匀擦压，让颜色印到纸上。颜色一层一层依次套印，黑色线条最后印上，使画面轮廓清晰。印好的画晾干约10分钟后卷进纸筒让您带走，每幅40,000越南盾。'),
+  (N'stall', N'T2', N'description', N'ko', N'동호 그림은 박닌성 동호 마을의 유명한 민속 목판화로, 쥐의 결혼식, 돼지 가족, 암탉 같은 친숙한 그림이 있습니다. 그림은 베트남 전통 종이인 디엡 종이에 찍는데, 이 종이는 조 나무껍질로 만들고 곱게 간 가리비 껍데기 가루를 발라 반짝입니다. 물감은 모두 자연에서 얻으며, 검은색은 대나무 잎 숯, 빨간색은 붉은 자갈, 노란색은 회화나무 꽃, 파란색은 쪽잎에서 나옵니다. 색마다 따로 새긴 목판이 있어, 목판에 물감을 바르고 종이를 올린 뒤 수세미로 고르게 문질러 색이 종이에 배게 합니다. 색을 한 겹씩 차례로 찍고, 검은 선은 마지막에 찍어 그림의 윤곽을 또렷하게 만듭니다. 완성된 그림은 약 10분 동안 말린 뒤 종이 통에 말아 드리며, 한 장에 40,000동입니다.'),
+  (N'stall', N'T2', N'description', N'ja', N'ドンホー版画はバクニン省ドンホー村の有名な民間木版画で、「ネズミの嫁入り」「豚の親子」「めんどり」など、なじみのある図柄があります。版画はベトナム伝統のディエップ紙に刷ります。この紙はゾーの木の皮から作り、細かくくだいたホタテ貝の殻の粉を塗ってあるので、きらきらと光ります。色はすべて自然から取ったもので、黒は竹の葉の炭、赤は赤い小石、黄色はエンジュの花、青は藍の葉から作ります。色ごとに別々の版木があり、版木に色を塗って紙をのせ、ヘチマのたわしで均一にこすって色を紙に移します。色は1層ずつ順に刷り重ね、最後に黒い線を刷って絵の輪郭をくっきりさせます。刷り上がった版画は約10分乾かしてから紙の筒に巻いてお渡しし、1枚40,000ドンです。'),
   (N'stall', N'T2', N'description', N'de', N'Ein Volksbild mit Holzstempeln und Naturfarben drucken.'),
   (N'stall', N'T2', N'price', N'zh', N'40,000 越南盾 / 张'),
   (N'stall', N'T2', N'price', N'ko', N'40,000동 / 1장'),
   (N'stall', N'T2', N'price', N'ja', N'40,000ドン / 1枚'),
   (N'stall', N'T2', N'price', N'de', N'40.000 VND / Bild'),
-  (N'stall', N'T3', N'description', N'zh', N'枫叶拍照拱门，可现场打印照片。'),
-  (N'stall', N'T3', N'description', N'ko', N'단풍잎 포토 아치에서 사진을 찍고 바로 인화할 수 있습니다.'),
-  (N'stall', N'T3', N'description', N'ja', N'もみじの葉のフォトアーチ。その場で写真を印刷できます。'),
+  (N'stall', N'T3', N'description', N'zh', N'金叶拍照门是本次节庆最引人注目的拍照点，所有人都可以免费拍照。拱门用弯曲的竹子搭成，高三米多，挂满了数千片红、橙、黄色的布制枫叶，中间点缀着真的干树叶。拱门内侧挂着暖黄色的LED灯串，晚上亮起来闪闪发光，与白天的感觉截然不同。请排队等候，每组约有两分钟摆姿势，工作人员也可以用您的手机帮您拍照。如果想要纸质照片，可以用摊位的相机拍摄，约两分钟后领取10x15厘米的照片，每张30,000越南盾。最佳拍摄时间是下午4点到5点阳光柔和的时候，或晚上6点灯光亮起之后。'),
+  (N'stall', N'T3', N'description', N'ko', N'황금잎 포토존은 이번 축제에서 가장 눈길을 끄는 사진 명소로, 누구나 무료로 이용할 수 있습니다. 아치는 3미터가 넘는 높이로 구부린 대나무로 세우고, 빨강, 주황, 노랑의 천 단풍잎 수천 장과 진짜 마른 잎을 섞어 덮었습니다. 아치 안쪽에는 따뜻한 노란빛 LED 줄 조명이 달려 있어, 저녁이 되면 반짝반짝 빛나며 낮과는 전혀 다른 분위기를 냅니다. 줄을 서서 차례를 기다리면 팀마다 약 2분 동안 포즈를 취할 수 있고, 직원이 손님의 휴대폰으로 사진을 찍어 드리기도 합니다. 인화된 사진을 원하시면 부스 카메라로 찍은 뒤 약 2분 후에 10x15 크기 사진을 받을 수 있으며, 한 장에 30,000동입니다. 사진이 가장 잘 나오는 시간은 햇빛이 부드러운 오후 4시에서 5시 사이, 또는 조명이 켜지는 오후 6시 이후입니다.'),
+  (N'stall', N'T3', N'description', N'ja', N'金色の葉のフォトゲートは、この祭りで一番目を引く写真スポットで、どなたでも無料で利用できます。アーチは高さ3メートル以上に曲げた竹で組み、赤、オレンジ、黄色の布のもみじの葉数千枚に本物の枯れ葉を混ぜて覆っています。アーチの内側には温かい黄色の光のLEDライトが張られていて、夜になるときらきらと輝き、昼とはまったく違う雰囲気になります。列に並んで順番を待つと、1組あたり約2分間ポーズをとることができ、スタッフがお客さまのスマートフォンで撮影することもできます。印刷した写真がほしい方は屋台のカメラで撮影すれば、約2分後に10x15サイズの写真を受け取れ、1枚30,000ドンです。一番きれいに撮れるのは日ざしがやわらかい午後4時から5時ごろ、またはライトがつく午後6時以降です。'),
   (N'stall', N'T3', N'description', N'de', N'Ein Fotobogen aus Ahornblättern mit Sofortdruck.'),
   (N'stall', N'T3', N'price', N'zh', N'免费，打印照片 30,000 越南盾'),
   (N'stall', N'T3', N'price', N'ko', N'무료, 사진 인화 30,000동'),
   (N'stall', N'T3', N'price', N'ja', N'無料、写真印刷 30,000ドン'),
   (N'stall', N'T3', N'price', N'de', N'Kostenlos, Fotodruck 30.000 VND'),
-  (N'stall', N'T4', N'description', N'zh', N'纪念品店，也是用集章兑换礼品的地方。'),
-  (N'stall', N'T4', N'description', N'ko', N'기념품 가게이자 스탬프를 선물로 바꾸는 곳입니다.'),
-  (N'stall', N'T4', N'description', N'ja', N'お土産の店で、スタンプを景品と交換する場所でもあります。'),
+  (N'stall', N'T4', N'description', N'zh', N'纪念品与集章兑换处是您游览节庆的最后一站。这里的纪念品都由手艺人手工制作，有五角星灯钥匙扣、东湖画明信片、纸浆面具和莎草编织包等，价格从20,000越南盾起。纸浆面具的做法是把多层dó纸糊在黏土模具上，晾干后取下，再完全用手工上色。五角星灯钥匙扣用细竹篾和玻璃纸制成，和T1制作坊的灯笼一样，只是缩小了许多。每次在摊位扫描二维码，您就会在手机的“集章”页面获得一枚印章。集满8枚印章后，把手机屏幕给这里的工作人员看，即可免费换取一盏迷你灯笼。'),
+  (N'stall', N'T4', N'description', N'ko', N'기념품·스탬프 교환 부스는 축제 탐방의 마지막 정류장입니다. 이곳의 기념품은 모두 장인이 손으로 만든 것으로, 오각별 등 열쇠고리, 동호 그림 엽서, 종이 탈, 사초 가방 등이 있으며 가격은 20,000동부터입니다. 종이 탈은 진흙 틀 위에 조 종이를 여러 겹 붙여 말린 뒤 떼어 내고, 전부 손으로 색을 칠해 만듭니다. 오각별 등 열쇠고리는 T1 공방의 등불처럼 가는 대나무 살과 셀로판지로 만들되, 크기만 훨씬 작게 줄인 것입니다. 부스의 QR 코드를 스캔할 때마다 휴대폰의 스탬프 메뉴에 스탬프가 하나씩 쌓입니다. 스탬프 8개를 모으면 이곳 직원에게 화면을 보여 주고 미니 등불을 무료로 받아 가세요.'),
+  (N'stall', N'T4', N'description', N'ja', N'お土産とスタンプ交換の屋台は、祭りめぐりの最後に立ち寄る場所です。ここのお土産はすべて職人の手作りで、五角星の灯籠のキーホルダー、ドンホー版画のはがき、張り子のお面、カヤツリグサのかばんなどがあり、20,000ドンからお求めいただけます。張り子のお面は、粘土の型の上にゾー紙を何枚も重ねて貼って乾かし、型から外したあと、すべて手で色を塗って作ります。五角星の灯籠のキーホルダーは、T1工房の提灯と同じように細い竹ひごとセロハンで作り、大きさだけをずっと小さくしたものです。屋台のQRコードを読み取るたびに、スマートフォンのスタンプのページにスタンプが1つたまります。スタンプが8個集まったら、ここでスタッフに画面を見せると、ミニ提灯を無料でもらえます。'),
   (N'stall', N'T4', N'description', N'de', N'Souvenirs, und hier tauschst du deine Stempel gegen ein Geschenk.'),
   (N'stall', N'T4', N'price', N'zh', N'20,000 越南盾起'),
   (N'stall', N'T4', N'price', N'ko', N'20,000동부터'),
@@ -681,8 +666,6 @@ ON t.term_id = s.term_id AND t.lang = s.lang
 WHEN NOT MATCHED THEN INSERT (term_id, lang, text) VALUES (s.term_id, s.lang, s.text);
 GO
 
-
-/* Tài khoản demo: admin@muathu.vn / muathu2026 (mật khẩu đã băm bằng bcrypt) */
 INSERT INTO staff_users (email, password_hash, full_name, role) VALUES
   ('admin@muathu.vn', '$2b$10$RetRPZInKLI.yqY2lzctDOVbvgvcZ3Ov7BG4VblytPgLbxia2kKn.', N'Ban tổ chức', 'admin');
 
@@ -690,8 +673,6 @@ INSERT INTO announcements (text_vi, active) VALUES
   (N'Chương trình biểu diễn tối nay dời sang 19:45 do mưa.', 0);
 GO
 
-/* Tài khoản để API Node đăng nhập SQL Server (khớp DB_USER / DB_PASSWORD trong apps/api/.env).
-   Chỉ được đọc / ghi dữ liệu, không được xoá bảng. */
 USE master;
 IF NOT EXISTS (SELECT 1 FROM sys.server_principals WHERE name = 'mtll_app')
   CREATE LOGIN mtll_app WITH PASSWORD = 'MuaThu@2026', CHECK_POLICY = OFF, DEFAULT_DATABASE = MuaThuLongLay;

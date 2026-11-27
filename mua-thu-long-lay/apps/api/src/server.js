@@ -101,14 +101,14 @@ async function loadContent(includeDrafts) {
        where @all = 1 or status = 'approved' or lang = 'vi'`,
       { all: includeDrafts ? 1 : 0 },
     ),
-    query('select top 1 id, text_vi, active from announcements order by id desc'),
+      query('select top 1 id, text_vi, translations, active from announcements order by id desc'),
   ]);
   return {
     zones: zones.map(({ map_x, map_y, map_w, map_h, ...z }) => ({ ...z, map_rect: [map_x, map_y, map_w, map_h] })),
     stalls,
     shows,
     translations,
-    announcement: announcements[0] ?? null,
+      announcement: announcements[0] ? { ...announcements[0], translations: parseTranslations(announcements[0].translations) } : null,
   };
 }
 
@@ -389,14 +389,43 @@ app.delete('/api/glossary/:id', requireStaff, async (req, res) => {
   res.sendStatus(204);
 });
 
-/** UC16 Thông báo khẩn: mỗi lần lưu thêm một dòng mới, dòng mới nhất là thông báo đang dùng. */
+/** Cột translations lưu chuỗi JSON {"en": "...", ...}, đọc ra thành object (lỗi hoặc rỗng thì trả {}). */
+function parseTranslations(json) {
+  try {
+    const value = JSON.parse(json ?? '{}');
+    return value && typeof value === 'object' ? value : {};
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * UC16 Thông báo khẩn: mỗi lần lưu thêm một dòng mới, dòng mới nhất là thông báo đang dùng.
+ * Khi phát thông báo (active = true), API tự dịch nội dung tiếng Việt sang en, zh, ko, ja, de bằng MyMemory
+ * để web khách hiện đúng ngôn ngữ khách chọn. Nội dung không đổi thì dùng lại bản dịch cũ, đỡ tốn lượt dịch.
+ * Ngôn ngữ nào dịch lỗi thì bỏ qua, web khách sẽ hiện bản tiếng Anh hoặc tiếng Việt thay thế.
+ */
 app.put('/api/announcement', requireStaff, async (req, res) => {
-  const { text_vi, active } = req.body ?? {};
-  await query('insert into announcements (text_vi, active) values (@text, @active)', {
-    text: String(text_vi ?? ''),
+  const text = String(req.body?.text_vi ?? '').trim();
+  const active = Boolean(req.body?.active);
+  let translations = {};
+  const failed = [];
+  if (active && text) {
+    const [last] = await query('select top 1 text_vi, translations from announcements order by id desc');
+    const old = last?.text_vi === text ? parseTranslations(last.translations) : {};
+    const glossary = await loadGlossary();
+    const results = await Promise.allSettled(LANGS.map((lang) => old[lang] ?? translateText(text, lang, glossary)));
+    results.forEach((r, i) => {
+      if (r.status === 'fulfilled' && r.value) translations[LANGS[i]] = r.value;
+      else failed.push(LANGS[i]);
+    });
+  }
+  await query('insert into announcements (text_vi, translations, active) values (@text, @translations, @active)', {
+    text,
+    translations: Object.keys(translations).length ? JSON.stringify(translations) : null,
     active: active ? 1 : 0,
   });
-  res.sendStatus(204);
+  res.json({ translations, failed });
 });
 
 /* ---------------- UC10 Thống kê cho trang Tổng quan ---------------- */

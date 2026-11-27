@@ -31,7 +31,7 @@ export function Layout() {
       {announcement && (
         <div className="announcement" role="alert">
           <strong>{t('app.announcement')}</strong>
-          <span>{announcement.text_vi}</span>
+          <span>{tl({ ...announcement.translations, vi: announcement.text_vi })}</span>
         </div>
       )}
       <main className="content">
