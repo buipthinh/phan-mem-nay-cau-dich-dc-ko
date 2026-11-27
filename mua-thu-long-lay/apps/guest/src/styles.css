@@ -118,6 +118,116 @@ input {
   gap: 14px;
 }
 
+/* ===== Màn hình máy tính (rộng từ 900px) ===== */
+/* Điện thoại giữ nguyên như trên. Máy tính: thanh tab chuyển thành menu bên trái, nội dung rộng hơn. */
+@media (min-width: 900px) {
+  .shell {
+    max-width: 1200px;
+    display: grid;
+    grid-template-columns: 220px minmax(0, 1fr);
+    grid-template-rows: auto auto 1fr;
+  }
+  .topbar,
+  .announcement {
+    grid-column: 1 / -1;
+  }
+  .topbar {
+    padding: 14px 24px;
+  }
+  .announcement {
+    padding: 12px 24px;
+  }
+  .content {
+    grid-column: 2;
+    grid-row: 3;
+    padding: 24px 32px 40px;
+  }
+
+  /* Thanh tab dưới đáy thành menu dọc bên trái */
+  .tabbar {
+    grid-column: 1;
+    grid-row: 3;
+    position: sticky;
+    top: 72px;
+    left: auto;
+    transform: none;
+    align-self: start;
+    width: auto;
+    max-width: none;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 20px 12px;
+    background: none;
+    border-top: 0;
+  }
+  .tab {
+    flex-direction: row;
+    justify-content: flex-start;
+    gap: 12px;
+    padding: 10px 14px;
+    border-radius: 10px;
+    font-size: 0.95rem;
+  }
+  .tab.on {
+    background: var(--accent-soft);
+  }
+  .reminder-toast {
+    bottom: 24px;
+  }
+
+  /* Trang Bản đồ: bản đồ bên trái, thẻ khu và nút quét bên phải */
+  .content > .stack:has(> .card.tight) {
+    display: grid;
+    grid-template-columns: minmax(0, 3fr) minmax(300px, 2fr);
+    align-items: start;
+    gap: 16px 24px;
+  }
+  .content > .stack:has(> .card.tight) > .card.tight {
+    grid-column: 1;
+    grid-row: 1 / span 6;
+  }
+  .content > .stack:has(> .card.tight) > :not(.card.tight) {
+    grid-column: 2;
+  }
+  .card.tight .leaflet-container {
+    height: min(72vh, 640px) !important;
+  }
+
+  /* Trang Gian hàng: mỗi khu chia 2 cột */
+  .content section:has(> .row-link) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+  .content section:has(> .row-link) > .section-head {
+    grid-column: 1 / -1;
+  }
+  .content section:has(> .row-link) > .row-link {
+    padding: 12px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--surface);
+  }
+
+  /* Các trang còn lại (chi tiết gian, lịch diễn, tem, quét, cài đặt): cột giữa vừa đọc */
+  .content > .stack:not(:has(> .card.tight)):not(:has(.row-link)) {
+    max-width: 760px;
+    margin-inline: auto;
+  }
+}
+
+/* Chuột: đổi màu nhẹ khi rê lên nút và dòng gian hàng */
+@media (hover: hover) {
+  .row-link:hover,
+  .tab:hover {
+    background: var(--accent-soft);
+  }
+  .btn:hover {
+    filter: brightness(0.96);
+  }
+}
+
 /* Khung trang */
 .shell {
   max-width: 560px;
@@ -791,4 +901,114 @@ button.plain {
   text-align: left;
   box-shadow: 0 8px 24px rgb(0 0 0 / 25%);
   cursor: pointer;
+}
+
+/* ===== Màn hình máy tính (rộng từ 900px) ===== */
+/* Điện thoại giữ nguyên như trên. Máy tính: thanh tab chuyển thành menu bên trái, nội dung rộng hơn. */
+@media (min-width: 900px) {
+  .shell {
+    max-width: none;
+    display: grid;
+    grid-template-columns: 220px minmax(0, 1fr);
+    grid-template-rows: auto auto 1fr;
+  }
+  .topbar,
+  .announcement {
+    grid-column: 1 / -1;
+  }
+  .topbar {
+    padding: 14px 24px;
+  }
+  .announcement {
+    padding: 12px 24px;
+  }
+  .content {
+    grid-column: 2;
+    grid-row: 3;
+    padding: 24px 32px 40px;
+  }
+
+  /* Thanh tab dưới đáy thành menu dọc bên trái */
+  .tabbar {
+    grid-column: 1;
+    grid-row: 3;
+    position: sticky;
+    top: 72px;
+    left: auto;
+    transform: none;
+    align-self: start;
+    width: auto;
+    max-width: none;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 20px 12px;
+    background: none;
+    border-top: 0;
+  }
+  .tab {
+    flex-direction: row;
+    justify-content: flex-start;
+    gap: 12px;
+    padding: 10px 14px;
+    border-radius: 10px;
+    font-size: 0.95rem;
+  }
+  .tab.on {
+    background: var(--accent-soft);
+  }
+  .reminder-toast {
+    bottom: 24px;
+  }
+
+  /* Trang Bản đồ: bản đồ bên trái, thẻ khu và nút quét bên phải */
+  .content > .stack:has(> .card.tight) {
+    display: grid;
+    grid-template-columns: minmax(0, 3fr) minmax(300px, 2fr);
+    align-items: start;
+    gap: 16px 24px;
+  }
+  .content > .stack:has(> .card.tight) > .card.tight {
+    grid-column: 1;
+    grid-row: 1 / span 6;
+  }
+  .content > .stack:has(> .card.tight) > :not(.card.tight) {
+    grid-column: 2;
+  }
+  .real-map-box {
+    height: min(78vh, 720px);
+  }
+
+  /* Trang Gian hàng: mỗi khu chia 2 cột */
+  .content section:has(> .row-link) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+  .content section:has(> .row-link) > .section-head {
+    grid-column: 1 / -1;
+  }
+  .content section:has(> .row-link) > .row-link {
+    padding: 12px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--surface);
+  }
+
+  /* Các trang còn lại (chi tiết gian, lịch diễn, tem, quét, cài đặt): cột giữa vừa đọc */
+  .content > .stack:not(:has(> .card.tight)):not(:has(.row-link)) {
+    max-width: 760px;
+    margin-inline: auto;
+  }
+}
+
+/* Chuột: đổi màu nhẹ khi rê lên nút và dòng gian hàng */
+@media (hover: hover) {
+  .row-link:hover,
+  .tab:hover {
+    background: var(--accent-soft);
+  }
+  .btn:hover {
+    filter: brightness(0.96);
+  }
 }

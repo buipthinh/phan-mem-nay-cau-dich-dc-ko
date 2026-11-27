@@ -89,7 +89,7 @@ export function ZoneEditPage() {
           Khu {zone.id} · {zone.name.vi}
         </h1>
         <p className="hint">
-          Khi khách đi vào vùng GPS của khu này, web khách tự đọc đoạn thuyết minh bằng ngôn ngữ khách chọn.
+          Web đọc đoạn thuyết minh bằng ngôn ngữ khách chọn.
           {zone.published === false && ' Khu đang bị ẩn nên khách không thấy.'}
         </p>
       </header>

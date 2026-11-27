@@ -18,11 +18,10 @@ export function AnnouncementPage() {
       <header className="page-head">
         <span className="eyebrow">Phương án thời tiết và tình huống khẩn</span>
         <h1>Thông báo cho khách</h1>
-        <p className="hint">Thông báo đang bật sẽ hiện thành dải màu ở đầu web khách của mọi khách (web khách hỏi lại mỗi phút).</p>
       </header>
       <section className="card form">
         <label className="label" htmlFor="ann-text">
-          Nội dung (tiếng Việt, app tự dịch cho khách)
+          Nội dung
         </label>
         <textarea id="ann-text" rows={3} value={a.text} onChange={(e) => setAnnouncement({ ...a, text: e.target.value })} />
         <div className="row tight wrap">
