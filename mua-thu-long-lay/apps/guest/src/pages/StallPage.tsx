@@ -5,7 +5,7 @@ import { Icon } from '../components/Icon';
 import { NarrationPlayer } from '../components/NarrationPlayer';
 import { StallCode } from '../components/StallCode';
 import { logVisit, mediaUrl } from '../lib/api';
-import { narrator, stopSpeaking } from '../lib/narrator';
+import { narrator, stopSpeaking } from '../audio/narrator';
 import { useContent } from '../state/content';
 import { useLang, useSettings } from '../state/settings';
 

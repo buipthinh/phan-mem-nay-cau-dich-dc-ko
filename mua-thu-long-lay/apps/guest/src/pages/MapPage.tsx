@@ -4,7 +4,7 @@ import { LANGS, resolveText, ZONE_COLORS, type Zone } from '@mtll/shared';
 import { FestivalMap } from '../components/FestivalMap';
 import { NarrationPlayer } from '../components/NarrationPlayer';
 import { logVisit } from '../lib/api';
-import { narrator, stopSpeaking } from '../lib/narrator';
+import { narrator, stopSpeaking } from '../audio/narrator';
 import { useZoneTracking } from '../lib/useZoneTracking';
 import { useLang, useSettings } from '../state/settings';
 

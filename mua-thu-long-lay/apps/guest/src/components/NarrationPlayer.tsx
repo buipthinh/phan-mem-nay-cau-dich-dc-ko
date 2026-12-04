@@ -1,4 +1,4 @@
-import { narrator, useNarrator } from '../lib/narrator';
+import { narrator, useNarrator } from '../audio/narrator';
 import { useSettings } from '../state/settings';
 
 const fmt = (sec: number) => {

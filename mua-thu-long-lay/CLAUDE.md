@@ -34,7 +34,7 @@ npm test -w api                                  # node --test test/mymemory.tes
 
 API helpers (in `apps/api`): `npm run test-db` (check SQL Server connection), `npm run create-admin -- email pass "Full Name"`.
 
-## Architecture
+## Architecture 
 
 ```
 apps/guest  (React/Vite, phone browser) ─┐
@@ -46,5 +46,5 @@ packages/shared (@mtll/shared, TS source, no build step) ─ imported by guest +
 - **`apps/api`** is plain JS (ESM, no TypeScript, not typechecked). Single `server.js` with all routes; `db.js` is the mssql pool from env vars. Staff auth: bcrypt check against `staff_users`, in-memory session tokens (`Authorization: Bearer`), lost on restart. Public endpoints: `/api/content` (approved translations only), `/api/visits`, `/api/presence`. Staff endpoints are guarded by `requireStaff`. Uploaded stall images go to `apps/api/uploads/` (served at `/api/uploads`); sample images in `apps/api/images/` (`/api/images`). Machine translation via `mymemory.js` (MyMemory API, chunks ≤450 chars, applies the glossary table before sending).
 - **Offline/demo fallback is a core design rule:** both web apps must keep working without the API (e.g. on GitHub Pages). Admin web (`lib/auth.tsx` → `apiAvailable()`) switches to `mode: 'local'`, demo login, and stores data in localStorage (`lib/store.tsx`); translation falls back to `demoTranslate`. Guest web (`state/content.tsx`) falls back to the bundled `festival` data when `fetchContent()` returns null.
 - **Translation workflow:** each translation row has status `draft | approved | outdated` (`missing` = no row). Editing Vietnamese source marks existing translations `outdated`. Guests see only approved text.
-- **Guest app:** GPS zone entry (`useZoneTracking` + shared zone tracker) triggers narration via browser Web Speech API (`lib/narrator.ts`, sentence-by-sentence with estimated duration/seek). Stalls are opened via QR links `#/s/<stallId>` (hash routing) or typed codes; stamps and settings live in localStorage. Off-site, tapping a zone on the map simulates being there.
+- **Guest app:** GPS zone entry (`useZoneTracking` + shared zone tracker) triggers narration via browser Web Speech API (`audio/narrator.ts`, sentence-by-sentence with estimated duration/seek). Stalls are opened via QR links `#/s/<stallId>` (hash routing) or typed codes; stamps and settings live in localStorage. Off-site, tapping a zone on the map simulates being there.
 - **Deploy:** `deploy-web.yml` builds admin web with `BASE_PATH=/<repo>/` and copies the guest build into `dist/khach/` (guest uses `base: './'`; `VITE_API_URL` repo var points it at a real API).

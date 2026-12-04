@@ -1,5 +1,5 @@
 import { LANGS } from '@mtll/shared';
-import { stopSpeaking } from '../lib/narrator';
+import { stopSpeaking } from '../audio/narrator';
 import { useContent } from '../state/content';
 import { useLang, useSettings } from '../state/settings';
 
