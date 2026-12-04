@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { addStamp, isLang, translate, tr, type Lang, type Localized, type MessageKey } from '@mtll/shared';
-import { stopSpeaking } from '../lib/narrator';
+import { stopSpeaking } from '../audio/narrator';
 const KEY = 'mtll-guest-v1';
 
 interface Persisted {
