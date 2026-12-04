@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { mapToLatLng, tr, ZONE_COLORS, type Lang } from '@mtll/shared';
+import { distanceM, mapToLatLng, tr, ZONE_COLORS, type Lang, type LatLng } from '@mtll/shared';
 import { useContent } from '../state/content';
 import { useSettings } from '../state/settings';
 
@@ -21,6 +21,9 @@ interface Props {
 }
 
 const FACILITY_ICON = { wc: 'WC', medical: '+', info: 'i', parking: 'P', gate: '⇩' } as const;
+
+/** Các mức bán kính có sẵn cho chế độ đếm POI (mét). */
+const POI_COLOR = '#d6336c';
 
 /** Bản đồ đường phố (OpenStreetMap) và ảnh vệ tinh (Esri): miễn phí, không cần khóa API. */
 const LAYERS = {
@@ -53,6 +56,13 @@ export function FestivalMap({ lang, activeZone, me, onZonePress, onStallPress }:
   const meLayer = useRef<L.LayerGroup | null>(null);
   const tiles = useRef<L.TileLayer | null>(null);
   const [layer, setLayer] = useState<keyof typeof LAYERS>('street');
+  // Đếm POI: bật chế độ, chạm một điểm bất kỳ trên bản đồ, chọn bán kính, đếm gian hàng và tiện ích nằm trong vòng tròn.
+  const [poiMode, setPoiMode] = useState(false);
+  const [probe, setProbe] = useState<LatLng | null>(null);
+  const radius = 1000;
+  const poiModeRef = useRef(false);
+  const probeLayer = useRef<L.LayerGroup | null>(null);
+  const vi = lang === 'vi';
   // Hàm bấm mới nhất, để không phải vẽ lại bản đồ mỗi lần trang cha render.
   const press = useRef({ onZonePress, onStallPress });
   useEffect(() => {
@@ -73,6 +83,11 @@ export function FestivalMap({ lang, activeZone, me, onZonePress, onStallPress }:
     map.current = m;
     content.current = L.layerGroup().addTo(m);
     meLayer.current = L.layerGroup().addTo(m);
+    probeLayer.current = L.layerGroup().addTo(m);
+    // Chế độ đếm POI: chạm vào bản đồ (kể cả trong vòng khu) để đặt điểm cần đếm.
+    m.on('click', (e) => {
+      if (poiModeRef.current) setProbe({ lat: e.latlng.lat, lng: e.latlng.lng });
+    });
     // Đặt khung tạm để vẽ được ngay; có dữ liệu khu thì vừa khung lại (StrictMode tạo bản đồ hai lần nên phải đặt lại cờ).
     m.setView([10.7746, 106.6927], 18);
     fitted.current = false;
@@ -114,7 +129,10 @@ export function FestivalMap({ lang, activeZone, me, onZonePress, onStallPress }:
         fillOpacity: on ? 0.3 : 0.14,
       })
         .bindTooltip(tr(z.label, lang).toUpperCase(), { permanent: true, direction: 'center', className: 'zone-label' })
-        .on('click', () => press.current.onZonePress(z.id))
+        .on('click', () => {
+          // Đang đếm POI thì cú chạm dùng để đặt điểm (bản đồ tự nhận), không giả lập vào khu.
+          if (!poiModeRef.current) press.current.onZonePress(z.id);
+        })
         .addTo(g);
     }
     for (const f of facilities) {
@@ -135,10 +153,49 @@ export function FestivalMap({ lang, activeZone, me, onZonePress, onStallPress }:
         }),
         title: s.id,
       })
-        .on('click', () => press.current.onStallPress(s.id))
+        .on('click', () => {
+          if (!poiModeRef.current) press.current.onStallPress(s.id);
+        })
         .addTo(g);
     }
   }, [zones, stalls, facilities, activeZone, lang]);
+
+  // Danh sách POI (gian hàng và tiện ích) có toạ độ GPS, rồi lọc những POI nằm trong vòng tròn đang chọn.
+  const poisInside = useMemo(() => {
+    if (!probe) return [];
+    const toLatLng = mapToLatLng(zones);
+    const pois = [
+      ...stalls.map((s) => ({ key: `s:${s.id}`, code: s.id, name: tr(s.name, lang), pos: toLatLng(s.mapPos) })),
+      ...facilities.map((f) => ({ key: `f:${f.id}`, code: FACILITY_ICON[f.kind], name: tr(f.name, lang), pos: toLatLng(f.mapPos) })),
+    ];
+    return pois
+      .map((p) => ({ ...p, distance: distanceM(probe, p.pos) }))
+      .filter((p) => p.distance <= radius)
+      .sort((a, b) => a.distance - b.distance);
+  }, [probe, radius, zones, stalls, facilities, lang]);
+
+  // Vẽ điểm đã chọn và vòng bán kính.
+  useEffect(() => {
+    const g = probeLayer.current;
+    if (!g) return;
+    g.clearLayers();
+    if (!probe) return;
+    L.circle([probe.lat, probe.lng], { radius, color: POI_COLOR, weight: 2, fillOpacity: 0.12, interactive: false }).addTo(g);
+    L.circleMarker([probe.lat, probe.lng], {
+      radius: 6,
+      color: '#fff',
+      weight: 2,
+      fillColor: POI_COLOR,
+      fillOpacity: 1,
+      interactive: false,
+    }).addTo(g);
+  }, [probe, radius]);
+
+  const togglePoiMode = () => {
+    poiModeRef.current = !poiMode;
+    setPoiMode(!poiMode);
+    setProbe(null);
+  };
 
   // Chấm xanh vị trí của khách và vòng sai số.
   useEffect(() => {
@@ -160,12 +217,37 @@ export function FestivalMap({ lang, activeZone, me, onZonePress, onStallPress }:
         <button className="map-btn" onClick={fitFestival}>
           {t('map.fitFestival')}
         </button>
+        <button className={poiMode ? 'map-btn on' : 'map-btn'} onClick={togglePoiMode}>
+          {poiMode ? (vi ? 'Tắt đếm POI' : 'Stop counting') : vi ? 'Đếm POI' : 'Count POI'}
+        </button>
         {me && (
           <button className="map-btn" onClick={() => map.current?.setView([me.lat, me.lng], 19)}>
             {t('map.myLocation')}
           </button>
         )}
       </div>
+      {poiMode && (
+        <div className="poi-panel">
+          <strong>
+            {probe
+              ? vi
+                ? `${poisInside.length} POI trong bán kính ${radius} m`
+                : `${poisInside.length} POI within ${radius} m`
+              : vi
+                ? 'Chạm vào một điểm bất kỳ trên bản đồ'
+                : 'Tap any point on the map'}
+          </strong>
+          {poisInside.length > 0 && (
+            <ol className="poi-list">
+              {poisInside.map((p) => (
+                <li key={p.key}>
+                  <b>{p.code}</b> {p.name} <span className="muted">· {Math.round(p.distance)} m</span>
+                </li>
+              ))}
+            </ol>
+          )}
+        </div>
+      )}
     </div>
   );
 }
