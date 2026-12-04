@@ -8,7 +8,7 @@ import { useSettings } from '../state/settings';
  * Màn hình đầu tiên: gợi ý sẵn ngôn ngữ của trình duyệt, khách chọn rồi bấm Tiếp tục.
  */
 export function LanguagePage() {
-  const { setLang } = useSettings();
+  const { startSession, sessionExpired } = useSettings();
   const [choice, setChoice] = useState<Lang>(() => pickLang(navigator.languages ?? [navigator.language]));
 
   return (
@@ -17,6 +17,12 @@ export function LanguagePage() {
         <span className="eyebrow">{tr(festival.tagline, choice)}</span>
         <h1 className="hero">{tr(festival.name, choice)}</h1>
       </div>
+      {/* Khách vừa bị thoát ra vì hết thời gian phiên */}
+      {sessionExpired && (
+        <p className="announcement" role="alert">
+          {translate(choice, 'app.sessionExpired')}
+        </p>
+      )}
       <h2>{translate(choice, 'app.chooseLanguage')}</h2>
       <div className="stack" role="radiogroup">
         {LANGS.map((l) => (
@@ -27,7 +33,7 @@ export function LanguagePage() {
         ))}
       </div>
       <p className="muted">{translate(choice, 'app.chooseLanguageHint')}</p>
-      <button className="btn primary block" onClick={() => setLang(choice)}>
+      <button className="btn primary block" onClick={() => startSession(choice)}>
         {translate(choice, 'app.continue')}
       </button>
     </div>

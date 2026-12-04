@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { addStamp, isLang, translate, tr, type Lang, type Localized, type MessageKey } from '@mtll/shared';
-
+import { stopSpeaking } from '../lib/narrator';
 const KEY = 'mtll-guest-v1';
 
 interface Persisted {
@@ -10,14 +10,43 @@ interface Persisted {
   stamps: string[];
   /** Giao diện sáng / tối, hoặc theo cài đặt của điện thoại. */
   theme: Theme;
+  /** Thời điểm khách bấm Tiếp tục ở màn hình chọn ngôn ngữ (mili giây), null khi chưa vào. */
+  sessionStart: number | null;
+  /** true khi khách vừa bị thoát ra vì hết thời gian, để màn hình chọn ngôn ngữ báo cho khách biết. */
+  sessionExpired: boolean;
 }
 
 export type Theme = 'system' | 'light' | 'dark';
 
-const DEFAULTS: Persisted = { lang: null, autoNarrate: true, rate: 1, stamps: [], theme: 'system' };
+const DEFAULTS: Persisted = {
+  lang: null,
+  autoNarrate: true,
+  rate: 1,
+  stamps: [],
+  theme: 'system',
+  sessionStart: null,
+  sessionExpired: false,
+};
+
+/**
+ * Thời gian một phiên dùng web khách. Hết giờ thì khách bị thoát ra màn hình chọn ngôn ngữ.
+ * Mặc định 1 phút để dễ demo; đổi bằng VITE_SESSION_MINUTES trong file .env của apps/guest, đặt 0 để tắt.
+ */
+const minutes = Number(import.meta.env.VITE_SESSION_MINUTES ?? 1);
+export const SESSION_MS = Number.isFinite(minutes) && minutes > 0 ? minutes * 60_000 : 0;
+
+/** Phiên đã hết hạn chưa. */
+function isExpired(sessionStart: number | null, now = Date.now()): boolean {
+  return SESSION_MS > 0 && sessionStart !== null && now - sessionStart >= SESSION_MS;
+}
 
 interface SettingsValue extends Persisted {
+  /** Bấm Tiếp tục ở màn hình chọn ngôn ngữ: lưu ngôn ngữ và bắt đầu tính giờ phiên. */
+  startSession: (lang: Lang) => void;
+  /** Đổi ngôn ngữ trong Cài đặt, không tính lại giờ phiên. */
   setLang: (lang: Lang) => void;
+  /** Thời điểm phiên hết hạn (mili giây), null khi không giới hạn hoặc chưa vào. */
+  sessionEndsAt: number | null;
   setAutoNarrate: (on: boolean) => void;
   setRate: (rate: number) => void;
   setTheme: (theme: Theme) => void;
@@ -27,16 +56,24 @@ interface SettingsValue extends Persisted {
   t: (key: MessageKey, vars?: Record<string, string | number>) => string;
   tl: (value: Localized) => string;
 }
-
 const SettingsContext = createContext<SettingsValue | null>(null);
 
 function load(): Persisted {
   try {
     const saved = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Persisted>;
-    return { ...DEFAULTS, ...saved, lang: isLang(saved.lang) ? saved.lang : null };
+    const state: Persisted = { ...DEFAULTS, ...saved, lang: isLang(saved.lang) ? saved.lang : null };
+    // Đóng trang rồi mở lại sau khi hết giờ: thoát ra luôn.
+    if (state.lang && isExpired(state.sessionStart)) return expire(state);
+    // Dữ liệu cũ chưa có giờ bắt đầu phiên: bắt đầu tính từ bây giờ.
+    if (state.lang && state.sessionStart === null) return { ...state, sessionStart: Date.now() };
+    return state;
   } catch {
     return DEFAULTS;
   }
+}
+/** Thoát khách ra màn hình chọn ngôn ngữ. Thẻ tem và các cài đặt khác vẫn giữ nguyên. */
+function expire(state: Persisted): Persisted {
+  return { ...state, lang: null, sessionStart: null, sessionExpired: true };
 }
 
 /**
@@ -62,6 +99,24 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
     document.documentElement.lang = state.lang ?? 'vi';
   }, [state.lang]);
 
+  // UC01: hẹn giờ thoát khi hết phiên. Kiểm tra thêm lúc khách quay lại tab,
+  // vì trình duyệt có thể làm chậm bộ hẹn giờ khi tab chạy nền hoặc điện thoại tắt màn hình.
+  useEffect(() => {
+    if (!state.lang || state.sessionStart === null || SESSION_MS === 0) return;
+    const start = state.sessionStart;
+    const logout = () => {
+      if (!isExpired(start)) return;
+      stopSpeaking();
+      setState((s) => (s.sessionStart === start ? expire(s) : s));
+    };
+    const timer = window.setTimeout(logout, Math.max(0, start + SESSION_MS - Date.now()));
+    document.addEventListener('visibilitychange', logout);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange', logout);
+    };
+  }, [state.lang, state.sessionStart]);
+
   // styles.css đổi màu theo thuộc tính data-theme của thẻ <html>.
   useEffect(() => {
     if (state.theme === 'system') document.documentElement.removeAttribute('data-theme');
@@ -73,6 +128,8 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
     return {
       ...state,
       setLang: (l) => setState((s) => ({ ...s, lang: l })),
+      sessionEndsAt: SESSION_MS > 0 && state.sessionStart !== null ? state.sessionStart + SESSION_MS : null,
+      startSession: (l) => setState((s) => ({ ...s, lang: l, sessionStart: Date.now(), sessionExpired: false })),
       setAutoNarrate: (on) => setState((s) => ({ ...s, autoNarrate: on })),
       setRate: (rate) => setState((s) => ({ ...s, rate })),
       setTheme: (theme) => setState((s) => ({ ...s, theme })),
